@@ -33,7 +33,7 @@
 #include "UriParser.h"
 #include "EndpointTransport.h"
 #include "HTTP.h"
-#include "BoostSupport.h"
+#include "SocketTransportFactory.h"
 
 namespace influxdb
 {

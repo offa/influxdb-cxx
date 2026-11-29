@@ -28,31 +28,40 @@
 #include "UDP.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <string>
+#include <system_error>
 
 namespace influxdb::transports
 {
 
     UDP::UDP(const std::string& hostname, int port)
-        : mSocket(mIoContext, boost::asio::ip::udp::endpoint(boost::asio::ip::udp::v4(), 0))
+        try
+        : mSocket(mIoContext, asio::ip::udp::endpoint(asio::ip::udp::v4(), 0))
     {
-        boost::asio::ip::udp::resolver resolver(mIoContext);
-        mEndpoint = *(resolver
-                          .resolve(boost::asio::ip::udp::v4(),
-                                   hostname,
-                                   std::to_string(port),
-                                   boost::asio::ip::resolver_query_base::passive)
-                          .cbegin());
+        asio::ip::udp::resolver resolver(mIoContext);
+        const auto results = resolver.resolve(asio::ip::udp::v4(),
+                                              hostname,
+                                              std::to_string(port),
+                                              asio::ip::resolver_query_base::passive);
+        if (results.empty())
+        {
+            throw InfluxDBException{"Unable to resolve UDP endpoint"};
+        }
+        mEndpoint = *results.cbegin();
+    }
+    catch (const std::system_error& e)
+    {
+        throw InfluxDBException{std::string{"UDP transport: "} + e.what()};
     }
 
     void UDP::send(std::string&& message)
     {
         try
         {
-            mSocket.send_to(boost::asio::buffer(message, message.size()), mEndpoint);
+            mSocket.send_to(asio::buffer(message, message.size()), mEndpoint);
         }
-        catch (const boost::system::system_error& e)
+        catch (const std::system_error& e)
         {
-            throw InfluxDBException(e.what());
+            throw InfluxDBException{std::string{"UDP transport: "} + e.what()};
         }
     }
 

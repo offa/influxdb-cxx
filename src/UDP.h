@@ -30,7 +30,7 @@
 
 #include "InfluxDB/Transport.h"
 
-#include <boost/asio.hpp>
+#include <asio.hpp>
 #include <string>
 
 namespace influxdb::transports
@@ -49,14 +49,14 @@ namespace influxdb::transports
         void setTimePrecision(TimePrecision precision) override;
 
     private:
-        /// Boost Asio I/O functionality
-        boost::asio::io_context mIoContext;
+        /// Asio I/O functionality
+        asio::io_context mIoContext;
 
         /// UDP socket
-        boost::asio::ip::udp::socket mSocket;
+        asio::ip::udp::socket mSocket;
 
         /// UDP endpoint
-        boost::asio::ip::udp::endpoint mEndpoint;
+        asio::ip::udp::endpoint mEndpoint;
     };
 
 } // namespace influxdb::transports

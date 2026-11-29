@@ -26,11 +26,9 @@ InfluxDB C++ client library
 ### Dependencies
  - [**cpr**](https://github.com/libcpr/cpr)<sup>i)</sup>
  - [**nlohmann json**](https://github.com/nlohmann/json)
- - **boost 1.90+** (optional – see [Transports](#transports))
+ - [**Asio**](https://think-async.com/Asio/) *(Build only)*
 
  <sup>i)</sup> *cpr* needs to provide [CMake support](https://github.com/libcpr/cpr#find_package); some systems need to call `ldconfig` after *.so* installation.
-
-Boost support is optional and can be disabled with `-DINFLUXCXX_WITH_BOOST=OFF` when configuring CMake, or with `-o boost=False` when building with Conan. Without Boost, only the HTTP/HTTPS transport is available.
 
 
 ### Generic
@@ -128,9 +126,11 @@ Supported transports:
 | Name        | Dependency | URI protocol   | Sample URI                            |
 | ----------- |:----------:|:--------------:| -------------------------------------:|
 | HTTP        |            | `http`/`https` | `http://localhost:8086?db=<db>`       |
-| TCP         | boost      | `tcp`          | `tcp://localhost:8094`                |
-| UDP         | boost      | `udp`          | `udp://localhost:8094`                |
-| Unix socket | boost      | `unix`         | `unix:///tmp/telegraf.sock`           |
+| TCP         | built in   | `tcp`          | `tcp://localhost:8094`                |
+| UDP         | built in   | `udp`          | `udp://localhost:8094`                |
+| Unix socket | built in   | `unix`         | `unix:///tmp/telegraf.sock`           |
+
+Unix socket availability is platform-dependent; Unix sockets are not supported on Windows.
 
 ## API Overview
 

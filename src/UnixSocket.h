@@ -30,7 +30,7 @@
 
 #include "InfluxDB/Transport.h"
 
-#include <boost/asio.hpp>
+#include <asio.hpp>
 #include <string>
 
 namespace influxdb::transports
@@ -46,15 +46,15 @@ namespace influxdb::transports
         void send(std::string&& message) override;
 
     private:
-        /// Boost Asio I/O functionality
-        boost::asio::io_context mIoContext;
-#if defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
+        /// Asio I/O functionality
+        asio::io_context mIoContext;
+#if defined(ASIO_HAS_LOCAL_SOCKETS) && !defined(_WIN32)
         /// Unix socket
-        boost::asio::local::datagram_protocol::socket mSocket;
+        asio::local::datagram_protocol::socket mSocket;
 
         /// Unix endpoint
-        boost::asio::local::datagram_protocol::endpoint mEndpoint;
-#endif // defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
+        asio::local::datagram_protocol::endpoint mEndpoint;
+#endif // defined(ASIO_HAS_LOCAL_SOCKETS) && !defined(_WIN32)
     };
 
 } // namespace influxdb::transports

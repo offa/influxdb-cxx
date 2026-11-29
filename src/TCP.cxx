@@ -27,21 +27,30 @@
 #include "TCP.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <string>
+#include <system_error>
 
 namespace influxdb::transports
 {
     TCP::TCP(const std::string& hostname, int port)
+        try
         : mSocket(mIoContext)
     {
-        boost::asio::ip::tcp::resolver resolver(mIoContext);
-        mEndpoint = *(resolver
-                          .resolve(boost::asio::ip::tcp::v4(),
-                                   hostname,
-                                   std::to_string(port),
-                                   boost::asio::ip::resolver_query_base::passive)
-                          .cbegin());
+        asio::ip::tcp::resolver resolver(mIoContext);
+        const auto results = resolver.resolve(asio::ip::tcp::v4(),
+                                              hostname,
+                                              std::to_string(port),
+                                              asio::ip::resolver_query_base::passive);
+        if (results.empty())
+        {
+            throw InfluxDBException{"Unable to resolve TCP endpoint"};
+        }
+        mEndpoint = *results.cbegin();
         mSocket.open(mEndpoint.protocol());
         reconnect();
+    }
+    catch (const std::system_error& e)
+    {
+        throw InfluxDBException{std::string{"TCP transport: "} + e.what()};
     }
 
     bool TCP::is_connected() const
@@ -51,8 +60,15 @@ namespace influxdb::transports
 
     void TCP::reconnect()
     {
-        mSocket.connect(mEndpoint);
-        mSocket.wait(boost::asio::ip::tcp::socket::wait_write);
+        try
+        {
+            mSocket.connect(mEndpoint);
+            mSocket.wait(asio::ip::tcp::socket::wait_write);
+        }
+        catch (const std::system_error& e)
+        {
+            throw InfluxDBException{std::string{"TCP transport: "} + e.what()};
+        }
     }
 
     void TCP::send(std::string&& message)
@@ -60,15 +76,11 @@ namespace influxdb::transports
         try
         {
             message.append("\n");
-            const size_t written = mSocket.write_some(boost::asio::buffer(message, message.size()));
-            if (written != message.size())
-            {
-                throw InfluxDBException("Error while transmitting data");
-            }
+            asio::write(mSocket, asio::buffer(message, message.size()));
         }
-        catch (const boost::system::system_error& e)
+        catch (const std::system_error& e)
         {
-            throw InfluxDBException(e.what());
+            throw InfluxDBException{std::string{"TCP transport: "} + e.what()};
         }
     }
 
