@@ -90,8 +90,6 @@ jobs:
           key: conan-${{ runner.os }}-macos-${{ hashFiles('conanfile.py') }}
       - name: Install Dependencies
         run: |
-          export HOMEBREW_NO_AUTO_UPDATE=1
-          export HOMEBREW_NO_INSTALL_CLEANUP=1
           script/ci_setup.sh
       - name: Build
         run: script/ci_build.sh
