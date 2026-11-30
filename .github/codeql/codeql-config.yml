@@ -1,0 +1,7 @@
+name: "CodeQL config"
+
+query-filters:
+  - exclude:
+      id: cpp/unused-static-function
+      paths:
+        - "test/**"
