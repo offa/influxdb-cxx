@@ -29,7 +29,7 @@
 namespace influxdb::test
 {
 
-    TEST_CASE("Query returns empty result when response has empty results array", "[BoostSupportTest]")
+    TEST_CASE("Query returns empty result when response has empty results array", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -40,7 +40,7 @@ namespace influxdb::test
         CHECK(influxdb::internal::queryImpl(response).empty());
     }
 
-    TEST_CASE("Query returns point for single result", "[BoostSupportTest]")
+    TEST_CASE("Query returns point for single result", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -69,7 +69,7 @@ namespace influxdb::test
         CHECK(point.getFields() == "value=112233.000000000000000000");
     }
 
-    TEST_CASE("Query returns multiple points for multiple results", "[BoostSupportTest]")
+    TEST_CASE("Query returns multiple points for multiple results", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -114,14 +114,14 @@ namespace influxdb::test
         CHECK(result[2].getFields() == "value=54.000000000000000000");
     }
 
-    TEST_CASE("Query throws on invalid JSON response", "[BoostSupportTest]")
+    TEST_CASE("Query throws on invalid JSON response", "[QueryParserTest]")
     {
         const std::string response = R"(invalid-results ":x"]})";
 
         CHECK_THROWS(internal::queryImpl(response));
     }
 
-    TEST_CASE("Query handles empty measurement name", "[BoostSupportTest]")
+    TEST_CASE("Query handles empty measurement name", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -146,7 +146,7 @@ namespace influxdb::test
         CHECK(result[0].getTags() == "host=x");
     }
 
-    TEST_CASE("Query reads optional tags element", "[BoostSupportTest]")
+    TEST_CASE("Query reads optional tags element", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -171,7 +171,7 @@ namespace influxdb::test
         CHECK(result[0].getTags() == "type=sp");
     }
 
-    TEST_CASE("Query handles valid response with string values", "[BoostSupportTest]")
+    TEST_CASE("Query handles valid response with string values", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -195,7 +195,7 @@ namespace influxdb::test
         CHECK(result[0].getFields() == "value=\"high\"");
     }
 
-    TEST_CASE("Query handles valid response with boolean values", "[BoostSupportTest]")
+    TEST_CASE("Query handles valid response with boolean values", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -219,7 +219,7 @@ namespace influxdb::test
         CHECK(result[0].getFields() == "active=true");
     }
 
-    TEST_CASE("Query handles valid response with null values", "[BoostSupportTest]")
+    TEST_CASE("Query handles valid response with null values", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -246,7 +246,7 @@ namespace influxdb::test
         REQUIRE(point.getFieldSet().empty());
     }
 
-    TEST_CASE("Query handles response with missing series name", "[BoostSupportTest]")
+    TEST_CASE("Query handles response with missing series name", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -272,7 +272,7 @@ namespace influxdb::test
         REQUIRE(point.getTagSet().empty());
     }
 
-    TEST_CASE("Query handles response with multiple series", "[BoostSupportTest]")
+    TEST_CASE("Query handles response with multiple series", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -302,7 +302,7 @@ namespace influxdb::test
         CHECK(result[1].getFields() == "value=90.000000000000000000");
     }
 
-    TEST_CASE("Query handles response with empty columns array", "[BoostSupportTest]")
+    TEST_CASE("Query handles response with empty columns array", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -325,7 +325,7 @@ namespace influxdb::test
         REQUIRE(result.size() == 0);
     }
 
-    TEST_CASE("Query handles mismatched column and value counts", "[BoostSupportTest]")
+    TEST_CASE("Query handles mismatched column and value counts", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -365,7 +365,7 @@ namespace influxdb::test
         REQUIRE(point.getTagSet().empty());
     }
 
-    TEST_CASE("Query handles non-string column names", "[BoostSupportTest]")
+    TEST_CASE("Query handles non-string column names", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -392,7 +392,7 @@ namespace influxdb::test
         REQUIRE(point.getTagSet().empty());
     }
 
-    TEST_CASE("Query handles valid response with timestamp in different formats", "[BoostSupportTest]")
+    TEST_CASE("Query handles valid response with timestamp in different formats", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -415,7 +415,7 @@ namespace influxdb::test
         REQUIRE(result.size() == 1);
     }
 
-    TEST_CASE("Query throws on JSON parsing error", "[BoostSupportTest]")
+    TEST_CASE("Query throws on JSON parsing error", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -436,7 +436,7 @@ namespace influxdb::test
         CHECK_THROWS(internal::queryImpl(response));
     }
 
-    TEST_CASE("Query throws on InfluxDB error response", "[BoostSupportTest]")
+    TEST_CASE("Query throws on InfluxDB error response", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -447,7 +447,7 @@ namespace influxdb::test
         CHECK_THROWS_AS(influxdb::internal::queryImpl(response), InfluxDBException);
     }
 
-    TEST_CASE("Query returns empty result for response with empty series array", "[BoostSupportTest]")
+    TEST_CASE("Query returns empty result for response with empty series array", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
@@ -464,7 +464,7 @@ namespace influxdb::test
         REQUIRE(result.size() == 0);
     }
 
-    TEST_CASE("Query throws on response with non-object series", "[BoostSupportTest]")
+    TEST_CASE("Query throws on response with non-object series", "[QueryParserTest]")
     {
         const std::string response = R"(
 {
