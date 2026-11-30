@@ -90,9 +90,11 @@ find_package(asio CONFIG QUIET)
 if(NOT TARGET asio::asio)
     find_package(Asio MODULE REQUIRED)
 endif()
+
 # asio #1616: Workaround GCC null-dereference false positive
-get_target_property(_asio_includes asio::asio INTERFACE_INCLUDE_DIRECTORIES)
-set_property(TARGET asio::asio PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_asio_includes}")
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(asio::asio INTERFACE -Wno-null-dereference)
+endif()
 
 add_subdirectory(3rd-party)
 
