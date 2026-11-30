@@ -34,7 +34,7 @@ namespace influxdb::transports
 {
 
     UDP::UDP(const std::string& hostname, int port)
-        try
+    try
         : mSocket(mIoContext, asio::ip::udp::endpoint(asio::ip::udp::v4(), 0))
     {
         asio::ip::udp::resolver resolver(mIoContext);

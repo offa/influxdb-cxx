@@ -32,7 +32,7 @@
 namespace influxdb::transports
 {
     TCP::TCP(const std::string& hostname, int port)
-        try
+    try
         : mSocket(mIoContext)
     {
         asio::ip::tcp::resolver resolver(mIoContext);

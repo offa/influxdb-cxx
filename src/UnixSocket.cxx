@@ -35,7 +35,7 @@ namespace influxdb::transports
 #if defined(ASIO_HAS_LOCAL_SOCKETS) && !defined(_WIN32)
 
     UnixSocket::UnixSocket(const std::string& socketPath)
-        try
+    try
         : mSocket(mIoContext), mEndpoint(socketPath)
     {
         mSocket.open();
