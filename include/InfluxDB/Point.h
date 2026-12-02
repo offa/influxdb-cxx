@@ -25,8 +25,7 @@
 /// \author Adam Wegrzynek
 ///
 
-#ifndef INFLUXDATA_POINT_H
-#define INFLUXDATA_POINT_H
+#pragma once
 
 #include <string>
 #include <string_view>
@@ -96,5 +95,3 @@ namespace influxdb
     };
 
 } // namespace influxdb
-
-#endif // INFLUXDATA_POINT_H

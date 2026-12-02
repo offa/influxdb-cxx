@@ -20,8 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#ifndef INFLUXDATA_INFLUXDBBUILDER_H
-#define INFLUXDATA_INFLUXDBBUILDER_H
+#pragma once
 
 #include "InfluxDB/InfluxDB.h"
 #include "InfluxDB/Transport.h"
@@ -52,5 +51,3 @@ namespace influxdb
         std::unique_ptr<Transport> transport;
     };
 }
-
-#endif // INFLUXDATA_INFLUXDBBUILDER_H

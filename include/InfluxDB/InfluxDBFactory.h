@@ -25,8 +25,7 @@
 /// \author Adam Wegrzynek
 ///
 
-#ifndef INFLUXDATA_INFLUXDB_FACTORY_H
-#define INFLUXDATA_INFLUXDB_FACTORY_H
+#pragma once
 
 #include "InfluxDB/InfluxDB.h"
 #include "InfluxDB/Transport.h"
@@ -68,5 +67,3 @@ namespace influxdb
     };
 
 } // namespace influxdb
-
-#endif // INFLUXDATA_INFLUXDB_FACTORY_H

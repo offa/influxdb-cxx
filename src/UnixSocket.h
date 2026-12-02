@@ -25,8 +25,7 @@
 /// \author Adam Wegrzynek
 ///
 
-#ifndef INFLUXDATA_TRANSPORTS_UNIX_H
-#define INFLUXDATA_TRANSPORTS_UNIX_H
+#pragma once
 
 #include "InfluxDB/Transport.h"
 
@@ -58,5 +57,3 @@ namespace influxdb::transports
     };
 
 } // namespace influxdb::transports
-
-#endif // INFLUXDATA_TRANSPORTS_UNIX_H
