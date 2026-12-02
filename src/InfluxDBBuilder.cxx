@@ -69,7 +69,7 @@ namespace influxdb
 
     InfluxDBBuilder InfluxDBBuilder::http(const std::string& url)
     {
-        const auto endpoint = internal::parseEndpoint(url);
-        return InfluxDBBuilder{internal::withHttpTransport(endpoint, url)};
+        const auto parsed = internal::parseUri(url);
+        return InfluxDBBuilder{internal::withHttpTransport(parsed.endpoint, parsed.query)};
     }
 }

@@ -21,6 +21,7 @@
 // SOFTWARE.
 
 #include "HTTP.h"
+#include "InfluxDB/InfluxDBBuilder.h"
 #include "InfluxDB/InfluxDBException.h"
 #include "InfluxDB/InfluxDBFactory.h"
 #include "InfluxDB/Point.h"
@@ -63,11 +64,11 @@ namespace influxdb::test
         return response;
     }
 
-    HTTP createHttp()
+    HTTP createHttp(const std::string& url = "http://localhost:8086?db=test")
     {
         ALLOW_CALL(sessionMock, SetTimeout(_));
         ALLOW_CALL(sessionMock, SetConnectTimeout(_));
-        return HTTP{"http://localhost:8086?db=test"};
+        return HTTP{url};
     }
 
 
@@ -103,12 +104,87 @@ namespace influxdb::test
         REQUIRE_THROWS_AS(HTTP{url}, InfluxDBException);
     }
 
+    TEST_CASE("Construction accepts database among other query parameters", "[HttpTest]")
+    {
+        const auto& [url, expectedDatabase] = GENERATE(
+            std::pair{"http://localhost:8086?db=test&precision=s", "test"},
+            std::pair{"http://localhost:8086?foo=1&db=test", "test"},
+            std::pair{"http://localhost:8086?db=my%20db", "my db"},
+            std::pair{"http://localhost:8086?db=100%25", "100%"},
+            std::pair{"http://localhost:8086?db=100%", "100%"});
+        CAPTURE(url, expectedDatabase);
+
+        auto http = createHttp(url);
+
+        REQUIRE_CALL(sessionMock, Post()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_OK));
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, UpdateHeader(_));
+        ALLOW_CALL(sessionMock, SetBody(_));
+        REQUIRE_CALL(sessionMock, SetParameters(ParamMap{{"db", expectedDatabase}}));
+
+        http.send("content-to-send");
+    }
+
+    TEST_CASE("Construction rejects malformed database query parameters", "[HttpTest]")
+    {
+        const auto& url = GENERATE(
+            std::string{"http://localhost:8086?db=test&db=other"},
+            std::string{"http://localhost:8086?db"});
+        CAPTURE(url);
+
+        CHECK_THROWS_AS(HTTP{url}, InfluxDBException);
+    }
+
     TEST_CASE("Construction sets session settings", "[HttpTest]")
     {
         REQUIRE_CALL(sessionMock, SetTimeout(_));
         REQUIRE_CALL(sessionMock, SetConnectTimeout(_));
 
         HTTP http{"http://localhost:8086?db=test"};
+    }
+
+    TEST_CASE("Construction applies credentials from URL", "[HttpTest]")
+    {
+        SECTION("Basic authentication")
+        {
+            ALLOW_CALL(sessionMock, SetTimeout(_));
+            ALLOW_CALL(sessionMock, SetConnectTimeout(_));
+            REQUIRE_CALL(sessionMock, SetAuth(_)).WITH(_1.GetAuthString() == std::string{"user:pass"});
+
+            HTTP http{"http://user:pass@localhost:8086?db=test"};
+        }
+
+        SECTION("API token authentication")
+        {
+            ALLOW_CALL(sessionMock, SetTimeout(_));
+            ALLOW_CALL(sessionMock, SetConnectTimeout(_));
+            REQUIRE_CALL(sessionMock, UpdateHeader(_)).WITH(_1.at("Authorization") == std::string{"Token s3cr3t"});
+
+            HTTP http{"http://s3cr3t@localhost:8086?db=test"};
+        }
+    }
+
+    TEST_CASE("Builder applies credentials from URL", "[HttpTest]")
+    {
+        SECTION("Basic authentication")
+        {
+            ALLOW_CALL(sessionMock, SetTimeout(_));
+            ALLOW_CALL(sessionMock, SetConnectTimeout(_));
+            REQUIRE_CALL(sessionMock, SetAuth(_)).WITH(_1.GetAuthString() == std::string{"user:pass"});
+
+            auto db = InfluxDBBuilder::http("http://user:pass@localhost?db=test").connect();
+            REQUIRE(db != nullptr);
+        }
+
+        SECTION("API token authentication")
+        {
+            ALLOW_CALL(sessionMock, SetTimeout(_));
+            ALLOW_CALL(sessionMock, SetConnectTimeout(_));
+            REQUIRE_CALL(sessionMock, UpdateHeader(_)).WITH(_1.at("Authorization") == std::string{"Token s3cr3t"});
+
+            auto db = InfluxDBBuilder::http("http://s3cr3t@localhost?db=test").connect();
+            REQUIRE(db != nullptr);
+        }
     }
 
     TEST_CASE("Factory builds credential-free URL with resolved port", "[HttpTest]")
@@ -230,7 +306,24 @@ namespace influxdb::test
 
         REQUIRE_CALL(sessionMock, Post()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_OK));
         REQUIRE_CALL(sessionMock, SetUrl(eq("http://localhost:8086/query")));
-        REQUIRE_CALL(sessionMock, SetParameters(ParamMap{{"q", "CREATE DATABASE test"}}));
+        REQUIRE_CALL(sessionMock, SetParameters(ParamMap{{"q", "CREATE DATABASE \"test\""}}));
+
+        http.createDatabase();
+    }
+
+    TEST_CASE("Create database quotes and escapes the database name", "[HttpTest]")
+    {
+        const auto& [url, expectedQuery] = GENERATE(
+            std::pair{"http://localhost:8086?db=my%20db", "CREATE DATABASE \"my db\""},
+            std::pair{"http://localhost:8086?db=a%22b%5Cc", "CREATE DATABASE \"a\\\"b\\\\c\""},
+            std::pair{"http://localhost:8086?db=%22%20OR%201%3D1", "CREATE DATABASE \"\\\" OR 1=1\""});
+        CAPTURE(url, expectedQuery);
+
+        auto http = createHttp(url);
+
+        REQUIRE_CALL(sessionMock, Post()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_OK));
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        REQUIRE_CALL(sessionMock, SetParameters(ParamMap{{"q", expectedQuery}}));
 
         http.createDatabase();
     }

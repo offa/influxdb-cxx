@@ -23,11 +23,15 @@
 #pragma once
 
 #include "InfluxDB/InfluxDBException.h"
+#include <algorithm>
 #include <charconv>
 #include <cstdint>
+#include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace influxdb::internal
 {
@@ -80,6 +84,18 @@ namespace influxdb::internal
         Authentication authentication;
     };
 
+    struct Query
+    {
+        // Absent when no database was specified.
+        std::optional<std::string> databaseName;
+    };
+
+    struct ParsedUri
+    {
+        Endpoint endpoint;
+        Query query;
+    };
+
     namespace detail
     {
         inline Scheme parseScheme(std::string_view scheme)
@@ -118,6 +134,112 @@ namespace influxdb::internal
             }
 
             return static_cast<std::uint16_t>(value);
+        }
+
+        inline std::optional<unsigned int> hexValue(std::string_view value)
+        {
+            if (value.size() != 2)
+            {
+                return std::nullopt;
+            }
+
+            unsigned int result = 0;
+            const auto [ptr, ec] = std::from_chars(value.data(), value.data() + value.size(), result, 16);
+
+            if (ec != std::errc{} || ptr != value.data() + value.size())
+            {
+                return std::nullopt;
+            }
+
+            return result;
+        }
+
+        [[nodiscard]] inline std::string decodePercentEncoding(std::string_view value)
+        {
+            std::string decoded;
+            decoded.reserve(value.size());
+
+            for (std::size_t i = 0; i < value.size(); ++i)
+            {
+                if (value[i] != '%')
+                {
+                    decoded.push_back(value[i]);
+                    continue;
+                }
+
+                if (i + 2 >= value.size())
+                {
+                    decoded.push_back('%');
+                    continue;
+                }
+
+                const auto byte = hexValue(value.substr(i + 1, 2));
+                if (!byte.has_value())
+                {
+                    decoded.push_back('%');
+                    continue;
+                }
+
+                decoded.push_back(static_cast<char>(byte.value()));
+                i += 2;
+            }
+
+            return decoded;
+        }
+
+        inline void validateDatabaseName(std::string_view databaseName)
+        {
+            for (const char character : databaseName)
+            {
+                const auto value = static_cast<unsigned char>(character);
+                if (value < 0x20 || value == 0x7F)
+                {
+                    throw InfluxDBException{"Invalid URL: invalid database name"};
+                }
+            }
+        }
+
+        inline std::optional<std::string> parseDatabaseName(std::string_view query)
+        {
+            std::optional<std::string> databaseName;
+
+            for (const auto part : query | std::views::split(std::views::single('&')))
+            {
+                const std::string_view parameter{part.begin(), part.end()};
+
+                if (parameter.empty())
+                {
+                    continue;
+                }
+
+                const auto equals = parameter.find('=');
+                const auto name = parameter.substr(0, equals);
+
+                if (name.empty() || (equals == std::string_view::npos && name == "db"))
+                {
+                    throw InfluxDBException{"Invalid URL: malformed query parameter"};
+                }
+
+                if (equals == std::string_view::npos || name != "db")
+                {
+                    // All non-db parameters are ignored, malformed or not.
+                    continue;
+                }
+
+                if (databaseName.has_value())
+                {
+                    throw InfluxDBException{"Invalid URL: duplicate query parameter"};
+                }
+
+                databaseName = decodePercentEncoding(parameter.substr(equals + 1));
+                if (databaseName->empty())
+                {
+                    throw InfluxDBException{"Invalid URL: empty database name"};
+                }
+                validateDatabaseName(*databaseName);
+            }
+
+            return databaseName;
         }
 
         inline void parseAuthentication(std::string_view authority, Authentication& authentication, std::string_view& hostPort)
@@ -252,7 +374,20 @@ namespace influxdb::internal
         }
     }
 
-    inline Endpoint parseEndpoint(std::string_view uri)
+    [[nodiscard]] inline Query parseQuery(std::string_view uri)
+    {
+        const auto queryPosition = uri.find('?');
+        if (queryPosition == std::string_view::npos)
+        {
+            return {};
+        }
+
+        return Query{
+            .databaseName = detail::parseDatabaseName(uri.substr(queryPosition + 1))};
+    }
+
+    // Parses the endpoint portion of a URI. Query parsing is handled by parseUri().
+    [[nodiscard]] inline Endpoint parseEndpointImpl(std::string_view uri)
     {
         constexpr std::string_view separator{"://"};
         const auto separatorPosition = uri.find(separator);
@@ -330,5 +465,92 @@ namespace influxdb::internal
         endpoint.path = std::string{path};
 
         return endpoint;
+    }
+
+    [[nodiscard]] inline ParsedUri parseUri(std::string_view uri)
+    {
+        auto endpoint = parseEndpointImpl(uri);
+
+        Query query;
+        if (endpoint.scheme == Scheme::Http || endpoint.scheme == Scheme::Https)
+        {
+            query = parseQuery(uri);
+        }
+
+        return ParsedUri{std::move(endpoint), std::move(query)};
+    }
+
+    [[nodiscard]] inline Endpoint parseEndpoint(std::string_view uri)
+    {
+        auto parsed = parseUri(uri);
+        return std::move(parsed.endpoint);
+    }
+
+    struct HttpConfig
+    {
+        std::string endpointUrl;
+        std::string databaseName;
+        Authentication authentication;
+    };
+
+    [[nodiscard]] inline std::string makeHttpEndpointUrl(const Endpoint& endpoint)
+    {
+        std::string url;
+        url.reserve(endpoint.host.size() + endpoint.path.size() + 32);
+
+        url += endpoint.scheme == Scheme::Https ? "https" : "http";
+        url += "://";
+
+        if (std::ranges::find(endpoint.host, ':') != std::ranges::end(endpoint.host))
+        {
+            url += '[';
+            url += endpoint.host;
+            url += ']';
+        }
+        else
+        {
+            url += endpoint.host;
+        }
+
+        url += ':';
+        url += std::to_string(endpoint.port);
+
+        if (!endpoint.path.empty() && endpoint.path != "/")
+        {
+            if (endpoint.path.back() == '/')
+            {
+                url.append(endpoint.path.data(), endpoint.path.size() - 1);
+            }
+            else
+            {
+                url += endpoint.path;
+            }
+        }
+
+        return url;
+    }
+
+    [[nodiscard]] inline HttpConfig makeHttpConfig(const Endpoint& endpoint, const Query& query)
+    {
+        if (endpoint.scheme != Scheme::Http && endpoint.scheme != Scheme::Https)
+        {
+            throw InfluxDBException{"Invalid endpoint: HTTP transport requires http or https"};
+        }
+
+        if (!query.databaseName.has_value())
+        {
+            throw InfluxDBException{"No Database specified"};
+        }
+
+        return HttpConfig{
+            .endpointUrl = makeHttpEndpointUrl(endpoint),
+            .databaseName = *query.databaseName,
+            .authentication = endpoint.authentication};
+    }
+
+    [[nodiscard]] inline HttpConfig parseHttpConfig(std::string_view uri)
+    {
+        const auto parsed = parseUri(uri);
+        return makeHttpConfig(parsed.endpoint, parsed.query);
     }
 }

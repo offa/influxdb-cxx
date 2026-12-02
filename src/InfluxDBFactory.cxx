@@ -28,7 +28,6 @@
 #include "InfluxDB/InfluxDBFactory.h"
 #include <memory>
 #include <string>
-#include <string_view>
 #include "InfluxDB/InfluxDBException.h"
 #include "UriParser.h"
 #include "EndpointTransport.h"
@@ -39,84 +38,27 @@ namespace influxdb
 {
     namespace internal
     {
-        namespace
+        std::unique_ptr<Transport> withHttpTransport(const Endpoint& endpoint, const Query& query)
         {
-            std::string makeHttpUrl(const Endpoint& endpoint, std::string_view originalUri)
-            {
-                std::string url;
-                url.reserve(endpoint.host.size() + endpoint.path.size() + 32);
-
-                url += endpoint.scheme == Scheme::Https ? "https" : "http";
-                url += "://";
-
-                if (endpoint.host.find(':') != std::string::npos)
-                {
-                    url += '[';
-                    url += endpoint.host;
-                    url += ']';
-                }
-                else
-                {
-                    url += endpoint.host;
-                }
-
-                url += ':';
-                url += std::to_string(endpoint.port);
-                url += endpoint.path;
-
-                const auto queryPosition = originalUri.find('?');
-                if (queryPosition != std::string_view::npos)
-                {
-                    url.append(originalUri.substr(queryPosition));
-                }
-
-                return url;
-            }
-
-            void applyAuthentication(transports::HTTP& transport, const Authentication& authentication)
-            {
-                switch (authentication.type)
-                {
-                    case AuthenticationType::Basic:
-                        transport.setBasicAuthentication(authentication.username, authentication.password);
-                        break;
-                    case AuthenticationType::ApiKey:
-                        transport.setAuthToken(authentication.apiKey);
-                        break;
-                    case AuthenticationType::None:
-                        break;
-                }
-            }
-        }
-
-        std::unique_ptr<Transport> withHttpTransport(const Endpoint& endpoint, std::string_view originalUri)
-        {
-            if (endpoint.scheme != Scheme::Http && endpoint.scheme != Scheme::Https)
-            {
-                throw InfluxDBException{"Invalid endpoint: HTTP transport requires http or https"};
-            }
-
-            auto transport = std::make_unique<transports::HTTP>(makeHttpUrl(endpoint, originalUri));
-            applyAuthentication(*transport, endpoint.authentication);
-            return transport;
+            return std::make_unique<transports::HTTP>(makeHttpConfig(endpoint, query));
         }
     }
 
     std::unique_ptr<Transport> InfluxDBFactory::GetTransport(const std::string& url)
     {
-        const auto endpoint = internal::parseEndpoint(url);
+        const auto parsed = internal::parseUri(url);
 
-        switch (endpoint.scheme)
+        switch (parsed.endpoint.scheme)
         {
             case internal::Scheme::Http:
             case internal::Scheme::Https:
-                return internal::withHttpTransport(endpoint, url);
+                return internal::withHttpTransport(parsed.endpoint, parsed.query);
             case internal::Scheme::Tcp:
-                return internal::withTcpTransport(endpoint);
+                return internal::withTcpTransport(parsed.endpoint);
             case internal::Scheme::Udp:
-                return internal::withUdpTransport(endpoint);
+                return internal::withUdpTransport(parsed.endpoint);
             case internal::Scheme::Unix:
-                return internal::withUnixSocketTransport(endpoint);
+                return internal::withUnixSocketTransport(parsed.endpoint);
         }
 
         throw InfluxDBException{"Unrecognized backend"};
