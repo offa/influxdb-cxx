@@ -62,6 +62,24 @@ add_executable(example-influx main.cpp)
 target_link_libraries(example-influx PRIVATE InfluxData::InfluxDB)
 ```
 
+Alternatively, use CMake's `FetchContent` to download and include the library at configure time.
+
+```cmake
+include(FetchContent)
+
+FetchContent_Declare(
+  influxdb-cxx
+  GIT_REPOSITORY https://github.com/offa/influxdb-cxx.git
+  GIT_TAG <release-tag-or-commit> # e.g. v0.8.1
+)
+FetchContent_MakeAvailable(influxdb-cxx)
+
+add_executable(example-influx main.cpp)
+target_link_libraries(example-influx PRIVATE InfluxData::InfluxDB)
+```
+
+The library's dependencies must still be discoverable by CMake, for example via `find_package`, Conan, or their own `FetchContent` declarations. Tests are disabled automatically when the library is included as a subproject.
+
 ### Basic write
 
 ```cpp
