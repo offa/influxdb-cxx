@@ -15,7 +15,6 @@ fi
 
 conan install \
     -of . \
-    -o "&:system=True" \
     -o "&:tests=True" \
     -s compiler.cppstd=20 \
     --build=missing \

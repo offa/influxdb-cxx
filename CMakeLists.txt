@@ -14,7 +14,6 @@ if(DEFINED PROJECT_NAME)
 endif()
 
 option(BUILD_SHARED_LIBS "Build shared versions of libraries" ON)
-option(INFLUXCXX_WITH_BOOST "Build with Boost support enabled" ON)
 option(INFLUXCXX_TESTING "Enable testing for this component" ON)
 option(INFLUXCXX_SYSTEMTEST "Enable system tests" ON)
 option(INFLUXCXX_COVERAGE "Enable Coverage" OFF)
@@ -66,7 +65,6 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 message(STATUS "Build Type : ${CMAKE_BUILD_TYPE}")
-message(STATUS "Boost support : ${INFLUXCXX_WITH_BOOST}")
 message(STATUS "Unit Tests : ${INFLUXCXX_TESTING}")
 message(STATUS "System Tests : ${INFLUXCXX_SYSTEMTEST}")
 message(STATUS "Werror : ${INFLUXCXX_WERROR}")
@@ -87,11 +85,15 @@ find_package(Threads REQUIRED)
 find_package(cpr REQUIRED)
 find_package(nlohmann_json REQUIRED)
 
-if (INFLUXCXX_WITH_BOOST)
-    # Fixes warning when using boost from brew
-    set(Boost_USE_MULTITHREADED TRUE)
+# Prefer the Conan-provided Asio package. Both paths expose asio::asio.
+find_package(asio CONFIG QUIET)
+if(NOT TARGET asio::asio)
+    find_package(Asio MODULE REQUIRED)
+endif()
 
-    find_package(Boost REQUIRED)
+# asio #1616: Workaround GCC null-dereference false positive
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(asio::asio INTERFACE -Wno-null-dereference)
 endif()
 
 add_subdirectory(3rd-party)
@@ -102,9 +104,6 @@ add_subdirectory(3rd-party)
 
 # Create library
 # note: BUILD_SHARED_LIBS specifies if static or shared
-#       as boost is build without -fPIC, we cannot
-#       statically link against it when building
-#       influxdb as shared object
 add_subdirectory("src")
 
 

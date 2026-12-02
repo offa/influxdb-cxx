@@ -20,57 +20,88 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "BoostSupport.h"
+#include "SocketTransportFactory.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/trompeloeil.hpp>
+#include <string>
 
 namespace influxdb::test
 {
-    TEST_CASE("UDP transport returns valid transport", "[BoostSupportTest]")
+    TEST_CASE("UDP transport returns valid transport", "[SocketTransportTest]")
     {
         CHECK(internal::withUdpTransport(internal::Endpoint{}) != nullptr);
     }
 
-    TEST_CASE("Unix socket transport returns valid transport", "[BoostSupportTest]")
+    TEST_CASE("Unix socket transport returns valid transport", "[SocketTransportTest]")
     {
         CHECK(internal::withUnixSocketTransport(internal::Endpoint{}) != nullptr);
     }
 
-    TEST_CASE("UDP transport throws on create database", "[BoostSupportTest]")
+    TEST_CASE("UDP transport throws on create database", "[SocketTransportTest]")
     {
         auto udp = internal::withUdpTransport(internal::Endpoint{});
         CHECK_THROWS_AS(udp->createDatabase(), InfluxDBException);
     }
 
-    TEST_CASE("UDP transport throws on set proxy", "[BoostSupportTest]")
+    TEST_CASE("UDP transport throws on set proxy", "[SocketTransportTest]")
     {
         auto udp = internal::withUdpTransport(internal::Endpoint{});
         CHECK_THROWS_AS(udp->setProxy(Proxy{"udp://should-throw"}), InfluxDBException);
     }
 
-    TEST_CASE("UDP transport throws on execute query", "[BoostSupportTest]")
+    TEST_CASE("UDP transport throws on execute query", "[SocketTransportTest]")
     {
         auto udp = internal::withUdpTransport(internal::Endpoint{});
         CHECK_THROWS_AS(udp->execute("show databases"), InfluxDBException);
     }
 
-    TEST_CASE("Unix socket transport throws on create database", "[BoostSupportTest]")
+    TEST_CASE("Unix socket transport throws on create database", "[SocketTransportTest]")
     {
         auto unix = internal::withUnixSocketTransport(internal::Endpoint{});
         CHECK_THROWS_AS(unix->createDatabase(), InfluxDBException);
     }
 
-    TEST_CASE("Unix socket transport throws on set proxy", "[BoostSupportTest]")
+    TEST_CASE("Unix socket transport throws on set proxy", "[SocketTransportTest]")
     {
         auto unix = internal::withUnixSocketTransport(internal::Endpoint{});
         CHECK_THROWS_AS(unix->setProxy(Proxy{"unix:///tmp/should_throw"}), InfluxDBException);
     }
 
-    TEST_CASE("Unix socket transport throws on execute query", "[BoostSupportTest]")
+    TEST_CASE("Unix socket transport throws on execute query", "[SocketTransportTest]")
     {
         auto unix = internal::withUnixSocketTransport(internal::Endpoint{});
         CHECK_THROWS_AS(unix->execute("show databases"), InfluxDBException);
     }
+
+    TEST_CASE("UDP transport translates resolution failure", "[SocketTransportTest]")
+    {
+        internal::Endpoint endpoint;
+        endpoint.scheme = internal::Scheme::Udp;
+        endpoint.host = std::string(300, 'a');
+        endpoint.port = 8086;
+
+        CHECK_THROWS_AS(internal::withUdpTransport(endpoint), InfluxDBException);
+    }
+
+    TEST_CASE("TCP transport translates resolution failure", "[SocketTransportTest]")
+    {
+        internal::Endpoint endpoint;
+        endpoint.scheme = internal::Scheme::Tcp;
+        endpoint.host = std::string(300, 'a');
+        endpoint.port = 8086;
+
+        CHECK_THROWS_AS(internal::withTcpTransport(endpoint), InfluxDBException);
+    }
+
+#ifndef _WIN32
+    TEST_CASE("Unix socket transport translates invalid path failure", "[SocketTransportTest]")
+    {
+        internal::Endpoint endpoint;
+        endpoint.scheme = internal::Scheme::Unix;
+        endpoint.path = "/" + std::string(300, 'x');
+
+        CHECK_THROWS_AS(internal::withUnixSocketTransport(endpoint), InfluxDBException);
+    }
+#endif
 
 }

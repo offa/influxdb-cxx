@@ -16,12 +16,9 @@ jobs:
           - gcc:15
           - clang:23
           - clang:22
-        boost:
-          - true
-          - false
     container:
       image: "registry.gitlab.com/offa/docker-images/${{ matrix.compiler }}"
-    name: "${{ matrix.compiler }} (Boost: ${{ matrix.boost }})"
+    name: "${{ matrix.compiler }}"
     steps:
       - uses: actions/checkout@main
       - uses: offa/conan-action@1132c2e396bf4af73f7196939c0d45e7359f63c8
@@ -29,18 +26,13 @@ jobs:
         uses: actions/cache@main
         with:
           path: ~/.conan2/p/
-          key: conan-${{ runner.os }}-${{ matrix.compiler }}-boost_${{ matrix.boost }}-${{ hashFiles('conanfile.py') }}
+          key: conan-${{ runner.os }}-${{ matrix.compiler }}-${{ hashFiles('conanfile.py') }}
       - name: Install dependencies
         run: script/ci_setup.sh
-      - name: Install Boost
-        if: ${{ matrix.boost == true }}
-        run: |
-          apt-get update
-          apt-get install -y libboost-all-dev
       - name: Build
-        run: script/ci_build.sh -DINFLUXCXX_WITH_BOOST=${{ matrix.boost }}
+        run: script/ci_build.sh
       - name: Check deployment as cmake subdirectory
-        run: script/ci_testdeploy.sh -DINFLUXCXX_AS_SUBDIR=ON -DINFLUXCXX_WITH_BOOST=${{ matrix.boost }}
+        run: script/ci_testdeploy.sh -DINFLUXCXX_AS_SUBDIR=ON
       - name: Install
         run: cmake --install build
       - name: Check installed library
@@ -53,10 +45,7 @@ jobs:
       matrix:
         compiler:
           - msvc
-        boost:
-          - "True"
-          - "False"
-    name: "${{ matrix.compiler }} (Boost: ${{ matrix.boost }})"
+    name: "${{ matrix.compiler }}"
     defaults:
       run:
         shell: bash
@@ -67,7 +56,7 @@ jobs:
         uses: actions/cache@main
         with:
           path: ~/.conan2/p/
-          key: conan-${{ runner.os }}-${{ matrix.compiler }}-boost_${{ matrix.boost }}-${{ hashFiles('conanfile.py') }}
+          key: conan-${{ runner.os }}-${{ matrix.compiler }}-${{ hashFiles('conanfile.py') }}
       - name: Setup Ninja
         uses: turtlesec-no/get-ninja@3e85fb0044ada1440765803dd87c838edf79def8
       - name: Setup MSVC
@@ -78,12 +67,12 @@ jobs:
         run: |
           echo "tools.cmake.cmaketoolchain:generator=Ninja" >> ~/.conan2/global.conf
           mkdir build
-          conan install -o "&":boost=${{ matrix.boost }} -s compiler.cppstd=20 --build=missing . -of build
+          conan install -s compiler.cppstd=20 --build=missing . -of build
           conan install --build=missing -of build --requires "libcurl/8.19.0" --deployer full_deploy
       - name: Build
         run: |
           export CL="/ID:\a\influxdb-cxx\influxdb-cxx\build\host\libcurl\8.19.0\Release\x86_64\include"
-          script/ci_build.sh -DBUILD_SHARED_LIBS=OFF -DCMAKE_CXX_FLAGS_INIT=-D_WIN32_WINNT=0x0A00 -DINFLUXCXX_WITH_BOOST=${{ matrix.boost }}
+          script/ci_build.sh -DBUILD_SHARED_LIBS=OFF -DCMAKE_CXX_FLAGS_INIT=-D_WIN32_WINNT=0x0A00
       - name: Install
         run: cmake --build --preset conan-release --target install
 
@@ -101,9 +90,6 @@ jobs:
           key: conan-${{ runner.os }}-macos-${{ hashFiles('conanfile.py') }}
       - name: Install Dependencies
         run: |
-          export HOMEBREW_NO_AUTO_UPDATE=1
-          export HOMEBREW_NO_INSTALL_CLEANUP=1
-          brew install boost
           script/ci_setup.sh
       - name: Build
         run: script/ci_build.sh
@@ -121,4 +107,3 @@ jobs:
       with:
         clang-format-version: 19
         exclude-regex: "/3rd-party/"
-

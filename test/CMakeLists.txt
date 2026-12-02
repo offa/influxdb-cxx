@@ -38,16 +38,12 @@ add_unittest(LineProtocolTest DEPENDS InfluxDB InfluxDB-Internal)
 add_unittest(InfluxDBTest DEPENDS InfluxDB)
 add_unittest(InfluxDBFactoryTest DEPENDS InfluxDB)
 add_unittest(ProxyTest DEPENDS InfluxDB)
-add_unittest(HttpTest DEPENDS InfluxDB-Core InfluxDB-Internal InfluxDB-BoostSupport CprMock Threads::Threads)
+add_unittest(HttpTest DEPENDS InfluxDB-Core InfluxDB-Internal InfluxDB-Transports CprMock Threads::Threads)
 add_unittest(UriParserTest DEPENDS InfluxDB)
 add_unittest(QueryParserTest DEPENDS InfluxDB InfluxDB-Internal)
 
-add_unittest(NoBoostSupportTest)
-target_sources(NoBoostSupportTest PRIVATE ${PROJECT_SOURCE_DIR}/src/NoBoostSupport.cxx)
-target_link_libraries(NoBoostSupportTest PRIVATE InfluxDB)
-
-if (INFLUXCXX_WITH_BOOST)
-    add_unittest(BoostSupportTest DEPENDS InfluxDB InfluxDB-BoostSupport Boost::boost)
+if (NOT WIN32)
+    add_unittest(SocketTransportTest DEPENDS InfluxDB InfluxDB-Transports)
 endif()
 
 
@@ -59,16 +55,15 @@ add_custom_target(unittest PointTest
     COMMAND HttpTest
     COMMAND UriParserTest
     COMMAND QueryParserTest
-    COMMAND NoBoostSupportTest
-    COMMAND $<$<AND:$<BOOL:${INFLUXCXX_WITH_BOOST}>,$<NOT:$<PLATFORM_ID:Windows>>>:BoostSupportTest>
+    COMMAND $<$<NOT:$<PLATFORM_ID:Windows>>:SocketTransportTest>
 
     COMMENT "Running unit tests\n\n"
     VERBATIM
     )
 
 
-if (INFLUXCXX_WITH_BOOST)
-    add_dependencies(unittest BoostSupportTest)
+if (NOT WIN32)
+    add_dependencies(unittest SocketTransportTest)
 endif()
 
 

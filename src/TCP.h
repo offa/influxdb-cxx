@@ -29,7 +29,7 @@
 
 #include "InfluxDB/Transport.h"
 
-#include <boost/asio.hpp>
+#include <asio.hpp>
 #include <string>
 
 namespace influxdb::transports
@@ -52,14 +52,14 @@ namespace influxdb::transports
         void reconnect();
 
     private:
-        /// Boost Asio I/O functionality
-        boost::asio::io_context mIoContext;
+        /// Asio I/O functionality
+        asio::io_context mIoContext;
 
         /// TCP socket
-        boost::asio::ip::tcp::socket mSocket;
+        asio::ip::tcp::socket mSocket;
 
         /// TCP endpoint
-        boost::asio::ip::tcp::endpoint mEndpoint;
+        asio::ip::tcp::endpoint mEndpoint;
     };
 
 } // namespace influxdb::transports

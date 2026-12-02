@@ -24,8 +24,6 @@ jobs:
       - name: Install dependencies
         run: |
           script/ci_setup.sh
-          apt-get update
-          apt-get install -y libboost-all-dev
       - name: CodeQL Initialization
         uses: github/codeql-action/init@v4
         with:

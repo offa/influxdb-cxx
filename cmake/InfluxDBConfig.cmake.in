@@ -1,14 +1,10 @@
 @PACKAGE_INIT@
 
 set(InfluxDB_VERSION @PROJECT_VERSION@)
-set(InfluxDB_WITH_BOOST @INFLUXCXX_WITH_BOOST@)
 
 get_filename_component(InfluxDB_CMAKE_DIR "${CMAKE_CURRENT_LIST_FILE}" PATH)
 include(CMakeFindDependencyMacro)
 
-if(InfluxDB_WITH_BOOST)
-  find_dependency(Boost REQUIRED)
-endif()
 find_dependency(cpr REQUIRED)
 find_dependency(Threads REQUIRED)
 

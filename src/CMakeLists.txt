@@ -5,19 +5,17 @@ set(INTERNAL_INCLUDE_DIRS
     )
 
 
-add_library(InfluxDB-BoostSupport OBJECT
-    $<$<NOT:$<BOOL:${INFLUXCXX_WITH_BOOST}>>:NoBoostSupport.cxx>
-    $<$<BOOL:${INFLUXCXX_WITH_BOOST}>:BoostSupport.cxx UDP.cxx TCP.cxx UnixSocket.cxx>
+add_library(InfluxDB-Transports OBJECT
+    SocketTransportFactory.cxx
+    UDP.cxx
+    TCP.cxx
+    UnixSocket.cxx
     )
-target_include_directories(InfluxDB-BoostSupport PRIVATE ${INTERNAL_INCLUDE_DIRS})
+target_include_directories(InfluxDB-Transports PRIVATE ${INTERNAL_INCLUDE_DIRS})
+target_link_libraries(InfluxDB-Transports PRIVATE asio::asio)
 
-if (INFLUXCXX_WITH_BOOST)
-    target_link_libraries(InfluxDB-BoostSupport PRIVATE Boost::boost)
-endif()
-
-# #117: Workaround for Boost ASIO null-dereference
-if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER "12")
-    set_source_files_properties(UDP.cxx TCP.cxx UnixSocket.cxx PROPERTIES COMPILE_OPTIONS "-Wno-null-dereference")
+if(WIN32)
+    target_link_libraries(InfluxDB-Transports INTERFACE ws2_32 mswsock)
 endif()
 
 add_library(InfluxDB-Internal OBJECT LineProtocol.cxx HTTP.cxx QueryParser.cxx)
@@ -42,7 +40,7 @@ target_link_libraries(InfluxDB-Core PRIVATE cpr::cpr)
 add_library(InfluxDB
     $<TARGET_OBJECTS:InfluxDB-Core>
     $<TARGET_OBJECTS:InfluxDB-Internal>
-    $<TARGET_OBJECTS:InfluxDB-BoostSupport>
+    $<TARGET_OBJECTS:InfluxDB-Transports>
     )
 add_library(InfluxData::InfluxDB ALIAS InfluxDB)
 
@@ -84,5 +82,9 @@ target_link_libraries(InfluxDB
     cpr::cpr
     Threads::Threads
 )
+
+if(WIN32)
+    target_link_libraries(InfluxDB PUBLIC ws2_32 mswsock)
+endif()
 
 target_compile_features(InfluxDB PUBLIC cxx_std_${CMAKE_CXX_STANDARD})

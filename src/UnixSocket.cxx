@@ -28,26 +28,32 @@
 #include "UnixSocket.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <string>
+#include <system_error>
 
 namespace influxdb::transports
 {
-#if defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
+#if defined(ASIO_HAS_LOCAL_SOCKETS) && !defined(_WIN32)
 
     UnixSocket::UnixSocket(const std::string& socketPath)
+    try
         : mSocket(mIoContext), mEndpoint(socketPath)
     {
         mSocket.open();
+    }
+    catch (const std::system_error& e)
+    {
+        throw InfluxDBException{std::string{"Unix socket transport: "} + e.what()};
     }
 
     void UnixSocket::send(std::string&& message)
     {
         try
         {
-            mSocket.send_to(boost::asio::buffer(message, message.size()), mEndpoint);
+            mSocket.send_to(asio::buffer(message, message.size()), mEndpoint);
         }
-        catch (const boost::system::system_error& e)
+        catch (const std::system_error& e)
         {
-            throw InfluxDBException(e.what());
+            throw InfluxDBException{std::string{"Unix socket transport: "} + e.what()};
         }
     }
 
@@ -63,6 +69,6 @@ namespace influxdb::transports
         throw InfluxDBException{"Unix socket not supported on this system"};
     }
 
-#endif // defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
+#endif // defined(ASIO_HAS_LOCAL_SOCKETS) && !defined(_WIN32)
 
 } // namespace influxdb::transports
