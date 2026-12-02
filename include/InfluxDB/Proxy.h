@@ -20,8 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#ifndef INFLUXDATA_PROXY_H
-#define INFLUXDATA_PROXY_H
+#pragma once
 
 #include "InfluxDB/influxdb_export.h"
 #include <string>
@@ -50,4 +49,3 @@ namespace influxdb
         std::optional<Auth> auth_;
     };
 }
-#endif /* INFLUXDATA_PROXY_H */

@@ -20,8 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#ifndef INFLUXDATA_ENDPOINTTRANSPORT_H
-#define INFLUXDATA_ENDPOINTTRANSPORT_H
+#pragma once
 
 #include "InfluxDB/Transport.h"
 #include "UriParser.h"
@@ -32,5 +31,3 @@ namespace influxdb::internal
 {
     std::unique_ptr<Transport> withHttpTransport(const Endpoint& endpoint, std::string_view originalUri);
 }
-
-#endif

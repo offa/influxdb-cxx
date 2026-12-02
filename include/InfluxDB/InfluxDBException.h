@@ -25,8 +25,7 @@
 /// \author Adam Wegrzynek <adam.wegrzynek@cern.ch>
 ///
 
-#ifndef INFLUXDATA_EXCEPTION_H
-#define INFLUXDATA_EXCEPTION_H
+#pragma once
 
 #include <stdexcept>
 #include <string>
@@ -46,5 +45,3 @@ namespace influxdb
     };
 
 } // namespace influxdb
-
-#endif // INFLUXDATA_EXCEPTION_H

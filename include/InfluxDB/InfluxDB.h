@@ -25,8 +25,7 @@
 /// \author Adam Wegrzynek
 ///
 
-#ifndef INFLUXDATA_INFLUXDB_H
-#define INFLUXDATA_INFLUXDB_H
+#pragma once
 
 #include <memory>
 #include <string>
@@ -121,5 +120,3 @@ namespace influxdb
     };
 
 } // namespace influxdb
-
-#endif // INFLUXDATA_INFLUXDB_H

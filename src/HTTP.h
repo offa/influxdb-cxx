@@ -25,8 +25,7 @@
 /// \author Adam Wegrzynek
 ///
 
-#ifndef INFLUXDATA_TRANSPORTS_HTTP_H
-#define INFLUXDATA_TRANSPORTS_HTTP_H
+#pragma once
 
 #include "InfluxDB/Transport.h"
 #include "InfluxDB/TimePrecision.h"
@@ -85,5 +84,3 @@ namespace influxdb::transports
     };
 
 } // namespace influxdb
-
-#endif // INFLUXDATA_TRANSPORTS_HTTP_H

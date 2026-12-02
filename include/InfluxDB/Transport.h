@@ -25,8 +25,7 @@
 /// \author Adam Wegrzynek
 ///
 
-#ifndef INFLUXDATA_TRANSPORTINTERFACE_H
-#define INFLUXDATA_TRANSPORTINTERFACE_H
+#pragma once
 
 #include "InfluxDB/InfluxDBException.h"
 #include "InfluxDB/TimePrecision.h"
@@ -83,5 +82,3 @@ namespace influxdb
     };
 
 } // namespace influxdb
-
-#endif // INFLUXDATA_TRANSPORTINTERFACE_H

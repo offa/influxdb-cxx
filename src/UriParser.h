@@ -20,8 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#ifndef INFLUXDATA_URIPARSER_H
-#define INFLUXDATA_URIPARSER_H
+#pragma once
 
 #include "InfluxDB/InfluxDBException.h"
 #include <charconv>
@@ -333,5 +332,3 @@ namespace influxdb::internal
         return endpoint;
     }
 }
-
-#endif
