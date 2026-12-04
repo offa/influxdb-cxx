@@ -159,29 +159,24 @@ namespace influxdb::internal
             std::string decoded;
             decoded.reserve(value.size());
 
-            for (std::size_t i = 0; i < value.size(); ++i)
+            std::size_t i = 0;
+
+            while (i < value.size())
             {
-                if (value[i] != '%')
+                const auto remaining = value.size() - i;
+
+                if (value[i] == '%' && remaining >= 3)
                 {
-                    decoded.push_back(value[i]);
-                    continue;
+                    if (const auto byte = hexValue(value.substr(i + 1, 2)))
+                    {
+                        decoded.push_back(static_cast<char>(*byte));
+                        i += 3;
+                        continue;
+                    }
                 }
 
-                if (i + 2 >= value.size())
-                {
-                    decoded.push_back('%');
-                    continue;
-                }
-
-                const auto byte = hexValue(value.substr(i + 1, 2));
-                if (!byte.has_value())
-                {
-                    decoded.push_back('%');
-                    continue;
-                }
-
-                decoded.push_back(static_cast<char>(byte.value()));
-                i += 2;
+                decoded.push_back(value[i]);
+                ++i;
             }
 
             return decoded;
