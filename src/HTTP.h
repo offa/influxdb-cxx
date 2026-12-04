@@ -33,6 +33,11 @@
 #include <chrono>
 #include <cpr/cpr.h>
 
+namespace influxdb::internal
+{
+    struct HttpConfig;
+}
+
 namespace influxdb::transports
 {
 
@@ -42,6 +47,9 @@ namespace influxdb::transports
     public:
         /// Constructor
         explicit HTTP(const std::string& url);
+
+        /// Constructor from a parsed HTTP configuration
+        explicit HTTP(const ::influxdb::internal::HttpConfig& config);
 
         /// Sends point via HTTP POST
         ///  \throw InfluxDBException	when send fails

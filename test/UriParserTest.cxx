@@ -44,6 +44,11 @@ namespace influxdb::test
             return internal::parseEndpoint(uri);
         }
 
+        internal::Query parseQuery(std::string_view uri)
+        {
+            return internal::parseQuery(uri);
+        }
+
         struct RejectionCase
         {
             std::string_view input;
@@ -54,6 +59,13 @@ namespace influxdb::test
         {
             CAPTURE(testCase.input);
             CHECK_THROWS_WITH(parse(testCase.input),
+                              ContainsSubstring(std::string{testCase.reason}));
+        }
+
+        void checkQueryRejected(const RejectionCase& testCase)
+        {
+            CAPTURE(testCase.input);
+            CHECK_THROWS_WITH(parseQuery(testCase.input),
                               ContainsSubstring(std::string{testCase.reason}));
         }
 
@@ -113,6 +125,119 @@ namespace influxdb::test
             CHECK(parse("http://localhost:8086?db=test").path.empty());
             CHECK(parse("http://localhost:8086/").path == "/");
         }
+    }
+
+    TEST_CASE("Parses HTTP query parameters", "[UriParserTest]")
+    {
+        SECTION("Extracts the database parameter")
+        {
+            const auto query = parseQuery("http://localhost:8086?db=test&precision=s");
+            CHECK(query.databaseName == "test");
+        }
+
+        SECTION("Returns no database when the query is absent")
+        {
+            CHECK_FALSE(parseQuery("http://localhost:8086").databaseName.has_value());
+        }
+
+        SECTION("Finds the database parameter regardless of position")
+        {
+            CHECK(parseQuery("http://localhost:8086?foo=1&db=test").databaseName == "test");
+            CHECK(parseQuery("http://localhost:8086?db=test&foo=1").databaseName == "test");
+        }
+
+        SECTION("Decodes percent encoding")
+        {
+            CHECK(parseQuery("http://localhost:8086?db=my%20db&token=a%2Fb").databaseName == "my db");
+        }
+
+        SECTION("Treats plus as a literal character")
+        {
+            CHECK(parseQuery("http://localhost:8086?db=a+b").databaseName == "a+b");
+        }
+
+        SECTION("Treats invalid percent escapes literally")
+        {
+            CHECK(parseQuery("http://localhost:8086?db=100%").databaseName == "100%");
+            CHECK(parseQuery("http://localhost:8086?db=%ZZ").databaseName == "%ZZ");
+            CHECK(parseQuery("http://localhost:8086?db=%2").databaseName == "%2");
+            CHECK(parseQuery("http://localhost:8086?db=100%25").databaseName == "100%");
+        }
+
+        SECTION("Ignores empty query segments")
+        {
+            CHECK(parseQuery("http://localhost:8086?&db=test&").databaseName == "test");
+        }
+
+        SECTION("Ignores malformed extra parameters")
+        {
+            CHECK(parseQuery("http://localhost:8086?db=test&foo").databaseName == "test");
+            CHECK(parseQuery("http://localhost:8086?db=test&foo=%ZZ").databaseName == "test");
+            CHECK(parseQuery("http://localhost:8086?db=test&%ZZ=1").databaseName == "test");
+        }
+
+        SECTION("Ignores duplicated extra parameters")
+        {
+            CHECK(parseQuery("http://localhost:8086?db=test&foo=1&foo=2").databaseName == "test");
+        }
+    }
+
+    TEST_CASE("Rejects malformed HTTP query parameters", "[UriParserTest]")
+    {
+        const auto testCase = GENERATE(
+            RejectionCase{"http://localhost:8086?db", "malformed query parameter"},
+            RejectionCase{"http://localhost:8086?=test", "malformed query parameter"},
+            RejectionCase{"http://localhost:8086?db=test&db=other", "duplicate query parameter"},
+            RejectionCase{"http://localhost:8086?db=", "empty database name"},
+            RejectionCase{"http://localhost:8086?db=%00x", "invalid database name"},
+            RejectionCase{"http://localhost:8086?db=%0A", "invalid database name"},
+            RejectionCase{"http://localhost:8086?db=%7F", "invalid database name"});
+
+        checkQueryRejected(testCase);
+    }
+
+    TEST_CASE("Distinguishes missing and empty database names", "[UriParserTest]")
+    {
+        CHECK_THROWS_WITH(internal::parseHttpConfig("http://localhost:8086"),
+                          ContainsSubstring(std::string{"No Database specified"}));
+        CHECK_THROWS_WITH(internal::parseHttpConfig("http://localhost:8086?db="),
+                          ContainsSubstring(std::string{"empty database name"}));
+        CHECK_THROWS_WITH(internal::parseHttpConfig("http://localhost:8086?db=&precision=s"),
+                          ContainsSubstring(std::string{"empty database name"}));
+
+        CHECK_THROWS_WITH(parse("http://localhost:8086?db="),
+                          ContainsSubstring(std::string{"empty database name"}));
+        CHECK_THROWS_WITH(parse("http://localhost:8086?db=&precision=s"),
+                          ContainsSubstring(std::string{"empty database name"}));
+    }
+
+    TEST_CASE("Builds normalized HTTP configuration", "[UriParserTest]")
+    {
+        const auto config = internal::parseHttpConfig("https://example.com:8443/base/?db=test");
+        CHECK(config.endpointUrl == "https://example.com:8443/base");
+        CHECK(config.databaseName == "test");
+
+        const auto ipv6 = internal::parseHttpConfig("http://[::1]:8086?foo=1&db=my%20db");
+        CHECK(ipv6.endpointUrl == "http://[::1]:8086");
+        CHECK(ipv6.databaseName == "my db");
+
+        CHECK_THROWS_AS(internal::parseHttpConfig("tcp://localhost:8094"), InfluxDBException);
+    }
+
+    TEST_CASE("Parses a URI into endpoint and query", "[UriParserTest]")
+    {
+        const auto parsed = internal::parseUri("https://example.com:8443/base/path?foo=1&db=my%20db");
+        CHECK(parsed.endpoint.scheme == Scheme::Https);
+        CHECK(parsed.endpoint.host == "example.com");
+        CHECK(parsed.endpoint.port == 8443);
+        CHECK(parsed.endpoint.path == "/base/path");
+        CHECK(parsed.query.databaseName == "my db");
+
+        const auto withoutQuery = internal::parseUri("tcp://localhost:8094");
+        CHECK(withoutQuery.endpoint.scheme == Scheme::Tcp);
+        CHECK(withoutQuery.endpoint.host == "localhost");
+        CHECK(withoutQuery.endpoint.port == 8094);
+        CHECK_FALSE(withoutQuery.query.databaseName.has_value());
     }
 
     TEST_CASE("Parses TCP and UDP endpoints", "[UriParserTest]")

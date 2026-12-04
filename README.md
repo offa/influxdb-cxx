@@ -203,6 +203,8 @@ The database is required and must be given as a query parameter:
 [protocol]://[token@]host:port?db=<database>
 ```
 
+The database name may be percent-encoded; a `%` that is not followed by two hexadecimal digits is kept literally. Only the `db` query parameter is parsed; all other query parameters are ignored. Malformed query syntax, such as an empty parameter name (`?=value`) or `db` without a value, is rejected.
+
 #### TCP, UDP, Unix socket
 
 No database parameter is used:

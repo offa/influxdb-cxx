@@ -27,6 +27,7 @@
 
 #include "HTTP.h"
 #include "InfluxDB/InfluxDBException.h"
+#include "UriParser.h"
 
 namespace influxdb::transports
 {
@@ -44,49 +45,51 @@ namespace influxdb::transports
             }
         }
 
-        std::string parseUrl(const std::string& url)
+        // Quote an InfluxQL identifier so user-controlled names cannot inject statements.
+        std::string quoteIdentifier(const std::string& identifier)
         {
-            const auto questionMarkPosition = url.find('?');
+            std::string quoted;
+            quoted.reserve(identifier.size() + 2);
+            quoted.push_back('"');
 
-            if (questionMarkPosition == std::string::npos)
+            for (const char character : identifier)
             {
-                return url;
+                if (character == '"' || character == '\\')
+                {
+                    quoted.push_back('\\');
+                }
+                quoted.push_back(character);
             }
-            if (questionMarkPosition == 0)
-            {
-                throw InfluxDBException{"Invalid URL"};
-            }
-            if (url.at(questionMarkPosition - 1) == '/')
-            {
-                return url.substr(0, questionMarkPosition - 1);
-            }
-            return url.substr(0, questionMarkPosition);
+
+            quoted.push_back('"');
+            return quoted;
         }
 
-        std::string parseDatabaseName(const std::string& url)
-        {
-            const auto dbParameterPosition = url.find("?db=");
-
-            if (dbParameterPosition == std::string::npos)
-            {
-                throw InfluxDBException{"No Database specified"};
-            }
-
-            const auto databaseName = url.substr(dbParameterPosition + 4);
-            if (databaseName.empty() || databaseName.front() == '&')
-            {
-                throw InfluxDBException{"No Database specified"};
-            }
-            return databaseName;
-        }
     }
 
 
     HTTP::HTTP(const std::string& url)
-        : endpointUrl(parseUrl(url)), databaseName(parseDatabaseName(url))
+        : HTTP(::influxdb::internal::parseHttpConfig(url))
+    {
+    }
+
+    HTTP::HTTP(const ::influxdb::internal::HttpConfig& config)
+        : endpointUrl(config.endpointUrl), databaseName(config.databaseName)
     {
         session.SetTimeout(cpr::Timeout{std::chrono::seconds{10}});
         session.SetConnectTimeout(cpr::ConnectTimeout{std::chrono::seconds{10}});
+
+        switch (config.authentication.type)
+        {
+            case ::influxdb::internal::AuthenticationType::Basic:
+                setBasicAuthentication(config.authentication.username, config.authentication.password);
+                break;
+            case ::influxdb::internal::AuthenticationType::ApiKey:
+                setAuthToken(config.authentication.apiKey);
+                break;
+            case ::influxdb::internal::AuthenticationType::None:
+                break;
+        }
     }
 
     std::string HTTP::query(const std::string& query)
@@ -205,7 +208,7 @@ namespace influxdb::transports
     void HTTP::createDatabase()
     {
         session.SetUrl(cpr::Url{endpointUrl + "/query"});
-        session.SetParameters(cpr::Parameters{{"q", "CREATE DATABASE " + databaseName}});
+        session.SetParameters(cpr::Parameters{{"q", "CREATE DATABASE " + quoteIdentifier(databaseName)}});
 
         const auto response = session.Post();
         checkResponse(response);

@@ -25,9 +25,8 @@
 #include "InfluxDB/Transport.h"
 #include "UriParser.h"
 #include <memory>
-#include <string_view>
 
 namespace influxdb::internal
 {
-    std::unique_ptr<Transport> withHttpTransport(const Endpoint& endpoint, std::string_view originalUri);
+    std::unique_ptr<Transport> withHttpTransport(const Endpoint& endpoint, const Query& query);
 }

@@ -36,6 +36,12 @@ namespace influxdb::test
 
         CHECK(InfluxDBFactory::Get("https://localhost/?db=test") != nullptr);
         CHECK(InfluxDBFactory::Get("https://localhost:8086/?db=test") != nullptr);
+
+        CHECK(InfluxDBFactory::Get("http://localhost?db=test&precision=s") != nullptr);
+        CHECK(InfluxDBFactory::Get("http://localhost?foo=1&db=test") != nullptr);
+        CHECK(InfluxDBFactory::Get("http://localhost?db=my%20db") != nullptr);
+        CHECK(InfluxDBFactory::Get("http://localhost?db=test&foo") != nullptr);
+        CHECK(InfluxDBFactory::Get("http://localhost?foo=%ZZ&db=test") != nullptr);
     }
 
     TEST_CASE("Accepts http urls with authentication", "[InfluxDBFactoryTest]")
