@@ -23,8 +23,9 @@
 #include "QueryParser.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <algorithm>
+#include <format>
+#include <limits>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 namespace influxdb::test
 {
@@ -66,7 +67,7 @@ namespace influxdb::test
         CHECK(point.getName() == "unittest");
         CHECK(std::format("{:%FT%T}Z", point.getTimestamp()) == "2021-01-01T00:11:22.123456789Z");
         CHECK(point.getTags() == "host=localhost");
-        CHECK(point.getFields() == "value=112233.000000000000000000");
+        CHECK(point.getFields() == "value=112233i");
     }
 
     TEST_CASE("Query returns multiple points for multiple results", "[QueryParserTest]")
@@ -105,13 +106,13 @@ namespace influxdb::test
         REQUIRE(result.size() == 3);
         CHECK(result[0].getName() == "unittest");
         CHECK(result[0].getTags() == "host=host-0");
-        CHECK(result[0].getFields() == "value=100.000000000000000000");
+        CHECK(result[0].getFields() == "value=100i");
         CHECK(result[1].getName() == "unittest");
         CHECK(result[1].getTags() == "host=host-1");
-        CHECK(result[1].getFields() == "value=30.000000000000000000");
+        CHECK(result[1].getFields() == "value=30i");
         CHECK(result[2].getName() == "unittest");
         CHECK(result[2].getTags() == "host=host-2");
-        CHECK(result[2].getFields() == "value=54.000000000000000000");
+        CHECK(result[2].getFields() == "value=54i");
     }
 
     TEST_CASE("Query throws on invalid JSON response", "[QueryParserTest]")
@@ -298,8 +299,8 @@ namespace influxdb::test
 
         const auto result = influxdb::internal::queryImpl(response);
         REQUIRE(result.size() == 2);
-        CHECK(result[0].getFields() == "value=80.000000000000000000");
-        CHECK(result[1].getFields() == "value=90.000000000000000000");
+        CHECK(result[0].getFields() == "value=80i");
+        CHECK(result[1].getFields() == "value=90i");
     }
 
     TEST_CASE("Query handles response with empty columns array", "[QueryParserTest]")
@@ -356,7 +357,7 @@ namespace influxdb::test
                                       [](const auto& field)
                                       { return field.first == "value1"; });
         REQUIRE(itr != fields.end());
-        REQUIRE_THAT(std::get<double>(itr->second), Catch::Matchers::WithinAbs(123123.0, 1e-6));
+        CHECK(std::get<long long int>(itr->second) == 123123LL);
 
         REQUIRE(std::none_of(fields.cbegin(), fields.cend(),
                              [](const auto& field)
@@ -481,4 +482,209 @@ namespace influxdb::test
 
         CHECK_THROWS_AS(influxdb::internal::queryImpl(response), InfluxDBException);
     }
+
+    TEST_CASE("Query preserves negative integer values", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "test",
+          "columns": ["time", "value"],
+          "values": [["2023-01-01T00:00:00Z", -9007199254740993]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        const auto result = internal::queryImpl(response);
+        REQUIRE(result.size() == 1);
+        const auto& fields = result[0].getFieldSet();
+        REQUIRE(fields.size() == 1);
+        CHECK(std::get<long long int>(fields[0].second) == -9007199254740993LL);
+        CHECK(result[0].getFields() == "value=-9007199254740993i");
+    }
+
+    TEST_CASE("Query preserves large integer precision", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "test",
+          "columns": ["time", "value"],
+          "values": [["2023-01-01T00:00:00Z", 9007199254740993]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        const auto result = internal::queryImpl(response);
+        REQUIRE(result.size() == 1);
+        const auto& fields = result[0].getFieldSet();
+        REQUIRE(fields.size() == 1);
+        CHECK(std::get<long long int>(fields[0].second) == 9007199254740993LL);
+        CHECK(result[0].getFields() == "value=9007199254740993i");
+    }
+
+    TEST_CASE("Query preserves unsigned integer above signed range", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "test",
+          "columns": ["time", "value"],
+          "values": [["2023-01-01T00:00:00Z", 18446744073709551615]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        const auto result = internal::queryImpl(response);
+        REQUIRE(result.size() == 1);
+        const auto& fields = result[0].getFieldSet();
+        REQUIRE(fields.size() == 1);
+        CHECK(std::get<unsigned long long int>(fields[0].second) ==
+              std::numeric_limits<unsigned long long int>::max());
+        CHECK(result[0].getFields() == "value=18446744073709551615u");
+    }
+
+    TEST_CASE("Query preserves floating point values", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "test",
+          "columns": ["time", "value"],
+          "values": [["2023-01-01T00:00:00Z", 1.5]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        const auto result = internal::queryImpl(response);
+        REQUIRE(result.size() == 1);
+        const auto& fields = result[0].getFieldSet();
+        REQUIRE(fields.size() == 1);
+        CHECK(std::get<double>(fields[0].second) == 1.5);
+    }
+
+    TEST_CASE("Query does not coerce numeric strings to numbers", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "test",
+          "columns": ["time", "value"],
+          "values": [["2023-01-01T00:00:00Z", "123"]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        const auto result = internal::queryImpl(response);
+        REQUIRE(result.size() == 1);
+        const auto& fields = result[0].getFieldSet();
+        REQUIRE(fields.size() == 1);
+        CHECK(std::get<std::string>(fields[0].second) == "123");
+        CHECK(result[0].getFields() == R"(value="123")");
+    }
+
+    TEST_CASE("Query returns ungrouped tag columns as string fields", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "x",
+          "columns": ["time", "type", "value"],
+          "values": [["2023-01-01T00:00:00Z", "sp", 20]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        const auto result = internal::queryImpl(response);
+        REQUIRE(result.size() == 1);
+        CHECK(result[0].getTags().empty());
+        CHECK(result[0].getFields() == R"(type="sp",value=20i)");
+    }
+
+    TEST_CASE("Query throws on invalid timestamp", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "test",
+          "columns": ["time", "value"],
+          "values": [["not-a-timestamp", 1]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        CHECK_THROWS_AS(internal::queryImpl(response), InfluxDBException);
+    }
+
+    TEST_CASE("Query throws on non-string timestamp", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "test",
+          "columns": ["time", "value"],
+          "values": [[1234567890, 1]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        CHECK_THROWS_AS(internal::queryImpl(response), InfluxDBException);
+    }
+
 }

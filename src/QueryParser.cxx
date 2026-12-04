@@ -22,10 +22,13 @@
 
 #include "QueryParser.h"
 #include "InfluxDB/InfluxDBException.h"
+#include <algorithm>
 #include <chrono>
 #include <format>
 #include <iterator>
-#include <charconv>
+#include <limits>
+#include <sstream>
+#include <utility>
 #include <nlohmann/json.hpp>
 #include <date/date.h>
 
@@ -37,7 +40,13 @@ namespace influxdb::internal
         {
             std::istringstream timeString{value};
             std::chrono::sys_time<std::chrono::nanoseconds> timeStamp{};
-            date::from_stream(timeString, "%FT%T%Z", timeStamp);
+
+            if (!date::from_stream(timeString, "%FT%T%Z", timeStamp) ||
+                timeString.peek() != std::char_traits<char>::eof())
+            {
+                throw InfluxDBException{
+                    std::format("InfluxDB query: invalid timestamp '{}'", value)};
+            }
 
             return timeStamp;
         }
@@ -87,9 +96,38 @@ namespace influxdb::internal
 
                 if (column == "time")
                 {
-                    point.setTimestamp(parseTimeStamp(valueToString(value)));
+                    if (!value.is_string())
+                    {
+                        throw InfluxDBException{"InfluxDB query: 'time' value is not a string"};
+                    }
+
+                    point.setTimestamp(parseTimeStamp(value.get<std::string>()));
                 }
-                else if (value.is_number())
+                else if (value.is_null())
+                {
+                    continue;
+                }
+                else if (value.is_number_unsigned())
+                {
+                    // InfluxDB does not encode integer signedness in query JSON.
+                    // Keep ordinary integers signed and reserve the unsigned type
+                    // for values that cannot be represented as long long.
+                    const auto number = value.get<unsigned long long int>();
+                    if (number <= static_cast<unsigned long long int>(
+                                      std::numeric_limits<long long int>::max()))
+                    {
+                        point.addField(column, static_cast<long long int>(number));
+                    }
+                    else
+                    {
+                        point.addField(column, number);
+                    }
+                }
+                else if (value.is_number_integer())
+                {
+                    point.addField(column, value.get<long long int>());
+                }
+                else if (value.is_number_float())
                 {
                     point.addField(column, value.get<double>());
                 }
@@ -99,18 +137,7 @@ namespace influxdb::internal
                 }
                 else if (value.is_string())
                 {
-                    std::string text = value.get<std::string>();
-                    double number{};
-                    auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), number);
-
-                    if (ec == std::errc{} && ptr == text.data() + text.size())
-                    {
-                        point.addField(column, number);
-                    }
-                    else
-                    {
-                        point.addField(column, std::move(text));
-                    }
+                    point.addField(column, value.get<std::string>());
                 }
                 else
                 {
@@ -142,6 +169,8 @@ namespace influxdb::internal
                 {
                     Point point{series.value("name", "")};
                     addTags(point, series);
+                    // Only series.tags carry tag metadata. Ungrouped tag columns
+                    // are indistinguishable from string fields in the response.
                     addValues(point, *columnsItr, row);
                     points.push_back(std::move(point));
                 }

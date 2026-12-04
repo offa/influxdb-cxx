@@ -23,6 +23,7 @@
 #include "SystemTest.h"
 #include "InfluxDB/InfluxDBBuilder.h"
 #include "InfluxDB/InfluxDBException.h"
+#include <algorithm>
 
 namespace influxdb::test
 {
@@ -119,7 +120,7 @@ namespace influxdb::test
             const auto response = db->query("select * from x");
             CHECK(response.size() == 1);
             CHECK(response[0].getName() == "x");
-            CHECK(response[0].getFields() == R"(type="sp",value=20.000000000000000000)");
+            CHECK(response[0].getFields() == R"(type="sp",value=20i)");
             CHECK(response[0].getTags() == "");
         }
 
@@ -170,11 +171,27 @@ namespace influxdb::test
             const auto response = db->query(R"(select * from x where type='mpc')");
             CHECK(response.size() == 3);
             CHECK(response[0].getName() == "x");
-            CHECK(response[0].getFields() == R"(n=0.000000000000000000,type="mpc")");
+            CHECK(response[0].getFields() == R"(n=0i,type="mpc")");
             CHECK(response[1].getName() == "x");
-            CHECK(response[1].getFields() == R"(n=1.000000000000000000,type="mpc")");
+            CHECK(response[1].getFields() == R"(n=1i,type="mpc")");
             CHECK(response[2].getName() == "x");
-            CHECK(response[2].getFields() == R"(n=2.000000000000000000,type="mpc")");
+            CHECK(response[2].getFields() == R"(n=2i,type="mpc")");
+        }
+
+        SECTION("Query preserves large integer field values")
+        {
+            constexpr auto largeInteger{9007199254740993LL};
+            db->write(Point{"big_int"}.addField("big", largeInteger).addTag("type", "bigint"));
+
+            const auto response = db->query(R"(select * from big_int where type='bigint')");
+            REQUIRE(response.size() == 1);
+
+            const auto& fields = response[0].getFieldSet();
+            const auto itr = std::find_if(fields.cbegin(), fields.cend(),
+                                          [](const auto& field)
+                                          { return field.first == "big"; });
+            REQUIRE(itr != fields.cend());
+            CHECK(std::get<long long int>(itr->second) == largeInteger);
         }
 
         SECTION("Write as batch doesn't send if batch size not reached")
