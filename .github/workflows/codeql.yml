@@ -29,7 +29,10 @@ jobs:
         with:
           languages: cpp, actions
           queries: +security-and-quality
-          config-file: ./.github/codeql/codeql-config.yml
+          config: |
+            query-filters:
+              - exclude:
+                  id: cpp/unused-static-function
       - name: Build
         run: script/ci_build.sh
       - name: CodeQL Analysis
