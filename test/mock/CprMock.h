@@ -25,6 +25,7 @@
 #include <cpr/cpr.h>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/trompeloeil.hpp>
+#include <cstddef>
 #include <optional>
 #include <string>
 
@@ -58,7 +59,7 @@ namespace influxdb::test
         const cpr::Parameters& currentParameters() const;
         const std::optional<cpr::Timeout>& currentTimeout() const;
         const std::optional<cpr::ConnectTimeout>& currentConnectTimeout() const;
-        const cpr::ConnectionPool* currentConnectionPool() const;
+        const std::optional<std::size_t>& currentConnectionPoolId() const;
 
         void setUrl(const cpr::Url& requestUrl);
         void setBody(const cpr::Body& requestBody);
@@ -76,7 +77,7 @@ namespace influxdb::test
         cpr::Parameters parameters;
         std::optional<cpr::Timeout> timeout;
         std::optional<cpr::ConnectTimeout> connectTimeout;
-        const cpr::ConnectionPool* appliedConnectionPool{nullptr};
+        std::optional<std::size_t> appliedConnectionPoolId;
     };
 
     extern SessionMock sessionMock;

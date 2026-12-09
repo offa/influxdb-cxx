@@ -21,6 +21,7 @@
 // SOFTWARE.
 
 #include "CprMock.h"
+#include <functional>
 #include <utility>
 
 namespace influxdb::test
@@ -33,7 +34,7 @@ namespace influxdb::test
         parameters = cpr::Parameters{};
         timeout.reset();
         connectTimeout.reset();
-        appliedConnectionPool = nullptr;
+        appliedConnectionPoolId.reset();
     }
 
     const std::string& SessionState::currentUrl() const
@@ -66,9 +67,9 @@ namespace influxdb::test
         return connectTimeout;
     }
 
-    const cpr::ConnectionPool* SessionState::currentConnectionPool() const
+    const std::optional<std::size_t>& SessionState::currentConnectionPoolId() const
     {
-        return appliedConnectionPool;
+        return appliedConnectionPoolId;
     }
 
     void SessionState::setUrl(const cpr::Url& requestUrl)
@@ -111,7 +112,7 @@ namespace influxdb::test
 
     void SessionState::setConnectionPool(const cpr::ConnectionPool& pool)
     {
-        appliedConnectionPool = &pool;
+        appliedConnectionPoolId = std::hash<const cpr::ConnectionPool*>{}(&pool);
     }
 
     SessionState sessionState;

@@ -488,11 +488,11 @@ namespace influxdb::test
         ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
 
         REQUIRE(http.ping());
-        const cpr::ConnectionPool* firstPool = sessionState.currentConnectionPool();
-        REQUIRE(firstPool != nullptr);
+        const auto firstPoolId = sessionState.currentConnectionPoolId();
+        REQUIRE(firstPoolId.has_value());
 
         REQUIRE(http.ping());
-        CHECK(sessionState.currentConnectionPool() == firstPool);
+        CHECK(sessionState.currentConnectionPoolId() == firstPoolId);
     }
 
     TEST_CASE("Set time precision sets the write precision parameter", "[HttpTest]")
