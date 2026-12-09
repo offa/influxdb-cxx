@@ -21,6 +21,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@main
       - uses: offa/conan-action@1132c2e396bf4af73f7196939c0d45e7359f63c8
+      - name: Cache Conan Packages
+        uses: actions/cache@main
+        with:
+          path: ~/.conan2/p/
+          key: conan-${{ runner.os }}-codeql-${{ hashFiles('conanfile.py') }}
       - name: Install dependencies
         run: |
           script/ci_setup.sh
