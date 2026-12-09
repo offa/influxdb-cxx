@@ -4,8 +4,22 @@ set(INTERNAL_INCLUDE_DIRS
     ${PROJECT_BINARY_DIR}/src
     )
 
+# The exported classes are compiled in these object libraries, but the automatic
+# <target>_EXPORTS define is only added to the InfluxDB target itself, which has
+# no sources. Apply the correct export define when each object library is made.
+function(add_influxdb_object_library name)
+    add_library(${name} OBJECT ${ARGN})
+    if(BUILD_SHARED_LIBS)
+        target_compile_definitions(${name} PRIVATE InfluxDB_EXPORTS)
+    else()
+        # PUBLIC so targets that link the object libraries directly also
+        # compile against the non-import header.
+        target_compile_definitions(${name} PUBLIC INFLUXDB_STATIC_DEFINE)
+    endif()
+endfunction()
 
-add_library(InfluxDB-Transports OBJECT
+
+add_influxdb_object_library(InfluxDB-Transports
     SocketTransportFactory.cxx
     UDP.cxx
     TCP.cxx
@@ -18,12 +32,12 @@ if(WIN32)
     target_link_libraries(InfluxDB-Transports INTERFACE ws2_32 mswsock)
 endif()
 
-add_library(InfluxDB-Internal OBJECT LineProtocol.cxx HTTP.cxx QueryParser.cxx)
+add_influxdb_object_library(InfluxDB-Internal LineProtocol.cxx HTTP.cxx QueryParser.cxx)
 target_include_directories(InfluxDB-Internal PRIVATE ${INTERNAL_INCLUDE_DIRS})
 target_link_libraries(InfluxDB-Internal PRIVATE cpr::cpr date::date nlohmann_json::nlohmann_json)
 
 
-add_library(InfluxDB-Core OBJECT
+add_influxdb_object_library(InfluxDB-Core
   InfluxDB.cxx
   Point.cxx
   InfluxDBFactory.cxx
@@ -43,6 +57,12 @@ add_library(InfluxDB
     $<TARGET_OBJECTS:InfluxDB-Transports>
     )
 add_library(InfluxData::InfluxDB ALIAS InfluxDB)
+
+# Static consumers must not see __declspec(dllimport); propagate the define to
+# both the build tree and the exported target.
+if(NOT BUILD_SHARED_LIBS)
+  target_compile_definitions(InfluxDB PUBLIC INFLUXDB_STATIC_DEFINE)
+endif()
 
 #
 # Here are a set of rules to help you update your library version information:
