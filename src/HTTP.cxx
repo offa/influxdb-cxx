@@ -21,10 +21,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Adam Wegrzynek <adam.wegrzynek@cern.ch>
-///
-
 #include "HTTP.h"
 #include "InfluxDB/InfluxDBException.h"
 #include "UriParser.h"
@@ -76,9 +72,6 @@ namespace influxdb::transports
     HTTP::HTTP(const ::influxdb::internal::HttpConfig& config)
         : endpointUrl(config.endpointUrl), databaseName(config.databaseName)
     {
-        session.SetTimeout(cpr::Timeout{std::chrono::seconds{10}});
-        session.SetConnectTimeout(cpr::ConnectTimeout{std::chrono::seconds{10}});
-
         switch (config.authentication.type)
         {
             case ::influxdb::internal::AuthenticationType::Basic:
@@ -92,72 +85,145 @@ namespace influxdb::transports
         }
     }
 
-    std::string HTTP::query(const std::string& query)
+    void HTTP::configureSession(cpr::Session& session) const
     {
-        session.SetUrl(cpr::Url{endpointUrl + "/query"});
+        session.SetConnectionPool(connectionPool);
 
-        cpr::Parameters params{{"db", databaseName}, {"q", query}};
+        session.SetTimeout(cpr::Timeout{timeout});
+        session.SetConnectTimeout(cpr::ConnectTimeout{timeout});
 
-        if (!timePrecision.empty())
+        if (const auto* basic = std::get_if<cpr::Authentication>(&authentication))
         {
-            params.Add({"precision", timePrecision});
+            session.SetAuth(*basic);
         }
-        session.SetParameters(std::move(params));
+        else if (const auto* token = std::get_if<std::string>(&authentication))
+        {
+            session.UpdateHeader(cpr::Header{{"Authorization", "Token " + *token}});
+        }
 
-        const auto response = session.Get();
-        checkResponse(response);
+        if (proxy)
+        {
+            session.SetProxies(cpr::Proxies{{"http", proxy->getProxy()}, {"https", proxy->getProxy()}});
 
-        return response.text;
+            if (const auto& auth = proxy->getAuthentication(); auth.has_value())
+            {
+                session.SetProxyAuth(cpr::ProxyAuthentication{{"http", cpr::EncodedAuthentication{auth->user, auth->password}},
+                                                              {"https", cpr::EncodedAuthentication{auth->user, auth->password}}});
+            }
+        }
+
+        if (verifyCertificate.has_value())
+        {
+            session.SetVerifySsl(*verifyCertificate);
+        }
     }
 
-    void HTTP::setBasicAuthentication(const std::string& user, const std::string& pass)
+    cpr::Response HTTP::perform(
+        Method method,
+        const std::string& path,
+        std::optional<cpr::Parameters> params,
+        std::optional<cpr::Body> body,
+        std::optional<cpr::Header> headers) const
     {
-        session.SetAuth(cpr::Authentication{user, pass, cpr::AuthMode::BASIC});
+        cpr::Session session;
+        configureSession(session);
+
+        session.SetUrl(cpr::Url{endpointUrl + path});
+
+        if (params)
+        {
+            session.SetParameters(std::move(*params));
+        }
+
+        if (headers)
+        {
+            session.UpdateHeader(*headers);
+        }
+
+        if (body)
+        {
+            session.SetBody(std::move(*body));
+        }
+
+        return method == Method::Post ? session.Post() : session.Get();
     }
 
-    void HTTP::setAuthToken(const std::string& token)
+    cpr::Parameters HTTP::writeParameters() const
     {
-        session.UpdateHeader(cpr::Header{{"Authorization", "Token " + token}});
-    }
-
-    void HTTP::send(std::string&& lineprotocol)
-    {
-        session.SetUrl(cpr::Url{endpointUrl + "/write"});
-        session.UpdateHeader(cpr::Header{{"Content-Type", "text/plain"}});
-
         cpr::Parameters params{{"db", databaseName}};
 
         if (!timePrecision.empty())
         {
             params.Add({"precision", timePrecision});
         }
-        session.SetParameters(std::move(params));
-        session.SetBody(cpr::Body{lineprotocol});
 
-        const auto response = session.Post();
-        checkResponse(response);
+        return params;
     }
 
-    void HTTP::setProxy(const Proxy& proxy)
+    cpr::Parameters HTTP::queryParameters(const std::string& query) const
     {
-        session.SetProxies(cpr::Proxies{{"http", proxy.getProxy()}, {"https", proxy.getProxy()}});
+        return cpr::Parameters{{"db", databaseName}, {"q", query}};
+    }
 
-        if (const auto& auth = proxy.getAuthentication(); auth.has_value())
-        {
-            session.SetProxyAuth(cpr::ProxyAuthentication{{"http", cpr::EncodedAuthentication{auth->user, auth->password}},
-                                                          {"https", cpr::EncodedAuthentication{auth->user, auth->password}}});
-        }
+    std::string HTTP::queryText(cpr::Parameters params) const
+    {
+        const auto response = perform(Method::Get, "/query", std::move(params));
+
+        checkResponse(response);
+        return response.text;
+    }
+
+    void HTTP::postChecked(
+        const std::string& path,
+        cpr::Parameters params,
+        std::optional<cpr::Body> body,
+        std::optional<cpr::Header> headers) const
+    {
+        checkResponse(perform(
+            Method::Post,
+            path,
+            std::move(params),
+            std::move(body),
+            std::move(headers)));
+    }
+
+    std::string HTTP::query(const std::string& query)
+    {
+        return queryText(queryParameters(query));
+    }
+
+    void HTTP::setBasicAuthentication(const std::string& user, const std::string& pass)
+    {
+        authentication = cpr::Authentication{user, pass, cpr::AuthMode::BASIC};
+    }
+
+    void HTTP::setAuthToken(const std::string& token)
+    {
+        authentication = token;
+    }
+
+    void HTTP::send(std::string&& lineprotocol)
+    {
+        postChecked(
+            "/write",
+            writeParameters(),
+            cpr::Body{std::move(lineprotocol)},
+            cpr::Header{{"Content-Type", "text/plain"}});
+    }
+
+    void HTTP::setProxy(const Proxy& newProxy)
+    {
+        proxy = newProxy;
     }
 
     void HTTP::setVerifyCertificate(bool verify)
     {
-        session.SetVerifySsl(verify);
+        verifyCertificate = verify;
     }
 
-    void HTTP::setTimeout(std::chrono::milliseconds timeout)
+    void HTTP::setTimeout(std::chrono::milliseconds newTimeout)
     {
-        session.SetTimeout(timeout);
-        session.SetConnectTimeout(timeout);
+        timeout = newTimeout;
     }
 
     void HTTP::setTimePrecision(TimePrecision precision)
@@ -188,30 +254,22 @@ namespace influxdb::transports
 
     bool HTTP::ping()
     {
-        session.SetUrl(cpr::Url{endpointUrl + "/ping"});
+        const auto response = perform(Method::Get, "/ping");
 
-        const auto response = session.Get();
         return response.status_code == cpr::status::HTTP_NO_CONTENT;
     }
 
     std::string HTTP::execute(const std::string& cmd)
     {
-        session.SetUrl(cpr::Url{endpointUrl + "/query"});
-        session.SetParameters(cpr::Parameters{{"db", databaseName}, {"q", cmd}});
-
-        const auto response = session.Get();
-        checkResponse(response);
-
-        return response.text;
+        return queryText(queryParameters(cmd));
     }
 
     void HTTP::createDatabase()
     {
-        session.SetUrl(cpr::Url{endpointUrl + "/query"});
-        session.SetParameters(cpr::Parameters{{"q", "CREATE DATABASE " + quoteIdentifier(databaseName)}});
-
-        const auto response = session.Post();
-        checkResponse(response);
+        postChecked(
+            "/query",
+            cpr::Parameters{
+                {"q", "CREATE DATABASE " + quoteIdentifier(databaseName)}});
     }
 
 } // namespace influxdb
