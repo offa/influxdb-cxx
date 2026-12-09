@@ -173,7 +173,7 @@ The InfluxDB C++ client provides the following public methods. Availability depe
 For advanced HTTP configuration, use the builder pattern:
 
 ```cpp
-auto influxdb = InfluxDBBuilder::http("http://localhost:8086?db=test")
+auto influxdb = influxdb::InfluxDBBuilder::http("http://localhost:8086?db=test")
     .setTimeout(std::chrono::milliseconds{20})
     .setAuthToken("<token>")
     .setBasicAuthentication("user", "pass")
