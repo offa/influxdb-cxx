@@ -29,8 +29,10 @@
 
 #include "InfluxDB/Transport.h"
 #include "InfluxDB/TimePrecision.h"
-#include <string>
 #include <chrono>
+#include <optional>
+#include <string>
+#include <variant>
 #include <cpr/cpr.h>
 
 namespace influxdb::internal
@@ -50,6 +52,11 @@ namespace influxdb::transports
 
         /// Constructor from a parsed HTTP configuration
         explicit HTTP(const ::influxdb::internal::HttpConfig& config);
+
+        HTTP(const HTTP&) = delete;
+        HTTP& operator=(const HTTP&) = delete;
+        HTTP(HTTP&&) = delete;
+        HTTP& operator=(HTTP&&) = delete;
 
         /// Sends point via HTTP POST
         ///  \throw InfluxDBException	when send fails
@@ -77,18 +84,51 @@ namespace influxdb::transports
         void setAuthToken(const std::string& token);
 
         /// Sets proxy
-        void setProxy(const Proxy& proxy) override;
+        void setProxy(const Proxy& newProxy) override;
 
         void setVerifyCertificate(bool verify);
-        void setTimeout(std::chrono::milliseconds timeout);
+        void setTimeout(std::chrono::milliseconds newTimeout);
         void setTimePrecision(TimePrecision precision) override;
         bool ping() override;
 
     private:
+        enum class Method
+        {
+            Get,
+            Post
+        };
+
+        using AuthVariant =
+            std::variant<std::monostate, cpr::Authentication, std::string>;
+
+        void configureSession(cpr::Session& session) const;
+
+        cpr::Response perform(
+            Method method,
+            const std::string& path,
+            std::optional<cpr::Parameters> params = std::nullopt,
+            std::optional<cpr::Body> body = std::nullopt,
+            std::optional<cpr::Header> headers = std::nullopt) const;
+
+        std::string queryText(cpr::Parameters params) const;
+
+        void postChecked(
+            const std::string& path,
+            cpr::Parameters params,
+            std::optional<cpr::Body> body = std::nullopt,
+            std::optional<cpr::Header> headers = std::nullopt) const;
+
+        cpr::Parameters writeParameters() const;
+        cpr::Parameters queryParameters(const std::string& query) const;
+
         std::string endpointUrl;
         std::string databaseName;
         std::string timePrecision;
-        cpr::Session session;
+        std::chrono::milliseconds timeout{std::chrono::seconds{10}};
+        AuthVariant authentication;
+        std::optional<Proxy> proxy;
+        std::optional<bool> verifyCertificate;
+        cpr::ConnectionPool connectionPool;
     };
 
 } // namespace influxdb

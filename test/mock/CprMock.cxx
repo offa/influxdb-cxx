@@ -21,56 +21,147 @@
 // SOFTWARE.
 
 #include "CprMock.h"
-#include <algorithm>
-#include <iterator>
+#include <functional>
+#include <utility>
+
+namespace influxdb::test
+{
+    void SessionState::reset()
+    {
+        url.clear();
+        body.reset();
+        headers.clear();
+        parameters = cpr::Parameters{};
+        timeout.reset();
+        connectTimeout.reset();
+        appliedConnectionPoolId.reset();
+    }
+
+    const std::string& SessionState::currentUrl() const
+    {
+        return url;
+    }
+
+    const std::optional<cpr::Body>& SessionState::currentBody() const
+    {
+        return body;
+    }
+
+    const cpr::Header& SessionState::currentHeaders() const
+    {
+        return headers;
+    }
+
+    const cpr::Parameters& SessionState::currentParameters() const
+    {
+        return parameters;
+    }
+
+    const std::optional<cpr::Timeout>& SessionState::currentTimeout() const
+    {
+        return timeout;
+    }
+
+    const std::optional<cpr::ConnectTimeout>& SessionState::currentConnectTimeout() const
+    {
+        return connectTimeout;
+    }
+
+    const std::optional<std::size_t>& SessionState::currentConnectionPoolId() const
+    {
+        return appliedConnectionPoolId;
+    }
+
+    void SessionState::setUrl(const cpr::Url& requestUrl)
+    {
+        url = requestUrl.str();
+    }
+
+    void SessionState::setBody(const cpr::Body& requestBody)
+    {
+        body = cpr::Body{requestBody.str()};
+    }
+
+    void SessionState::setHeader(const cpr::Header& header)
+    {
+        headers = header;
+    }
+
+    void SessionState::updateHeader(const cpr::Header& header)
+    {
+        for (const auto& [key, value] : header)
+        {
+            headers[key] = value;
+        }
+    }
+
+    void SessionState::setParameters(const cpr::Parameters& requestParameters)
+    {
+        parameters = requestParameters;
+    }
+
+    void SessionState::setTimeout(const cpr::Timeout& requestTimeout)
+    {
+        timeout = requestTimeout;
+    }
+
+    void SessionState::setConnectTimeout(const cpr::ConnectTimeout& requestConnectTimeout)
+    {
+        connectTimeout = requestConnectTimeout;
+    }
+
+    void SessionState::setConnectionPool(const cpr::ConnectionPool& pool)
+    {
+        appliedConnectionPoolId = std::hash<const cpr::ConnectionPool*>{}(&pool);
+    }
+
+    SessionState sessionState;
+
+    void resetSessionState()
+    {
+        sessionState.reset();
+    }
+}
 
 namespace cpr
 {
-    namespace
+    Session::Session()
     {
-        class ParametersSpy : public Parameters
-        {
-        public:
-            static std::map<std::string, std::string> toMap(const Parameters& p)
-            {
-                const auto& entries = static_cast<const ParametersSpy&>(p).containerList_;
-                std::map<std::string, std::string> params{};
-
-                std::transform(entries.cbegin(), entries.cend(), std::inserter(params, params.end()), [](const auto& e)
-                               { return std::pair{e.key, e.value}; });
-                return params;
-            }
-        };
+        influxdb::test::resetSessionState();
     }
-
-
-    template <class T>
-    CurlContainer<T>::CurlContainer(const std::initializer_list<T>& containerList)
-        : containerList_(containerList)
-    {
-    }
-
-    Session::Session() = default;
 
     void Session::SetTimeout(const Timeout& timeout)
     {
-        influxdb::test::sessionMock.SetTimeout(timeout);
+        influxdb::test::sessionState.setTimeout(timeout);
     }
 
     void Session::SetConnectTimeout(const ConnectTimeout& timeout)
     {
-        influxdb::test::sessionMock.SetConnectTimeout(timeout);
+        influxdb::test::sessionState.setConnectTimeout(timeout);
+    }
+
+    void Session::SetConnectionPool(const ConnectionPool& pool)
+    {
+        influxdb::test::sessionState.setConnectionPool(pool);
     }
 
     void Session::SetBody(Body&& body)
     {
+        influxdb::test::sessionState.setBody(body);
         influxdb::test::sessionMock.SetBody(std::move(body));
+    }
+
+    void Session::SetBody(const Body& body)
+    {
+        influxdb::test::sessionState.setBody(body);
+        influxdb::test::sessionMock.SetBody(cpr::Body{body});
     }
 
     Response Session::Get()
     {
         return influxdb::test::sessionMock.Get();
     }
+
     Response Session::Post()
     {
         return influxdb::test::sessionMock.Post();
@@ -86,6 +177,11 @@ namespace cpr
         influxdb::test::sessionMock.SetProxyAuth(std::move(proxy_auth));
     }
 
+    void Session::SetProxyAuth(const ProxyAuthentication& proxy_auth)
+    {
+        influxdb::test::sessionMock.SetProxyAuth(cpr::ProxyAuthentication{proxy_auth});
+    }
+
     void Session::SetVerifySsl(const VerifySsl& verify)
     {
         influxdb::test::sessionMock.SetVerifySsl(verify);
@@ -93,7 +189,14 @@ namespace cpr
 
     void Session::SetParameters(Parameters&& parameters)
     {
-        influxdb::test::sessionMock.SetParameters(ParametersSpy::toMap(parameters));
+        influxdb::test::sessionState.setParameters(parameters);
+        influxdb::test::sessionMock.SetParameters(std::move(parameters));
+    }
+
+    void Session::SetParameters(const Parameters& parameters)
+    {
+        influxdb::test::sessionState.setParameters(parameters);
+        influxdb::test::sessionMock.SetParameters(cpr::Parameters{parameters});
     }
 
     void Session::SetProxies(Proxies&& proxies)
@@ -101,38 +204,27 @@ namespace cpr
         influxdb::test::sessionMock.SetProxies(std::move(proxies));
     }
 
+    void Session::SetProxies(const Proxies& proxies)
+    {
+        influxdb::test::sessionMock.SetProxies(cpr::Proxies{proxies});
+    }
+
     void Session::SetUrl(const Url& url)
     {
+        influxdb::test::sessionState.setUrl(url);
         influxdb::test::sessionMock.SetUrl(url);
     }
 
     void Session::SetHeader(const Header& header)
     {
+        influxdb::test::sessionState.setHeader(header);
         influxdb::test::sessionMock.SetHeader(header);
     }
 
     void Session::UpdateHeader(const Header& header)
     {
+        influxdb::test::sessionState.updateHeader(header);
         influxdb::test::sessionMock.UpdateHeader(header);
-    }
-
-    Proxies::Proxies(const std::initializer_list<std::pair<const std::string, std::string>>& hosts)
-        : hosts_{hosts}
-    {
-    }
-
-    bool CaseInsensitiveCompare::operator()([[maybe_unused]] const std::string& a, [[maybe_unused]] const std::string& b) const noexcept
-    {
-        return false;
-    }
-
-    const std::string& Proxies::operator[](const std::string& protocol)
-    {
-        if (hosts_.count(protocol) == 0)
-        {
-            FAIL("Proxies: No entry '" << protocol << "' available");
-        }
-        return hosts_[protocol];
     }
 
 }

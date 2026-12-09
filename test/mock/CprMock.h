@@ -25,7 +25,9 @@
 #include <cpr/cpr.h>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/trompeloeil.hpp>
-#include <map>
+#include <cstddef>
+#include <optional>
+#include <string>
 
 namespace influxdb::test
 {
@@ -33,20 +35,53 @@ namespace influxdb::test
     class SessionMock
     {
     public:
-        MAKE_MOCK1(SetTimeout, void(const cpr::Timeout&));
-        MAKE_MOCK1(SetConnectTimeout, void(const cpr::ConnectTimeout&));
         MAKE_MOCK0(Get, cpr::Response());
         MAKE_MOCK0(Post, cpr::Response());
         MAKE_MOCK1(SetUrl, void(const cpr::Url&));
         MAKE_MOCK1(SetHeader, void(const cpr::Header&));
         MAKE_MOCK1(UpdateHeader, void(const cpr::Header&));
         MAKE_MOCK1(SetBody, void(cpr::Body&&));
-        MAKE_MOCK1(SetParameters, void(std::map<std::string, std::string>));
+        MAKE_MOCK1(SetParameters, void(cpr::Parameters));
         MAKE_MOCK1(SetAuth, void(const cpr::Authentication&));
         MAKE_MOCK1(SetProxies, void(cpr::Proxies&&));
         MAKE_MOCK1(SetProxyAuth, void(cpr::ProxyAuthentication&&));
         MAKE_MOCK1(SetVerifySsl, void(const cpr::VerifySsl&));
     };
 
+    class SessionState
+    {
+    public:
+        void reset();
+
+        const std::string& currentUrl() const;
+        const std::optional<cpr::Body>& currentBody() const;
+        const cpr::Header& currentHeaders() const;
+        const cpr::Parameters& currentParameters() const;
+        const std::optional<cpr::Timeout>& currentTimeout() const;
+        const std::optional<cpr::ConnectTimeout>& currentConnectTimeout() const;
+        const std::optional<std::size_t>& currentConnectionPoolId() const;
+
+        void setUrl(const cpr::Url& requestUrl);
+        void setBody(const cpr::Body& requestBody);
+        void setHeader(const cpr::Header& header);
+        void updateHeader(const cpr::Header& header);
+        void setParameters(const cpr::Parameters& requestParameters);
+        void setTimeout(const cpr::Timeout& requestTimeout);
+        void setConnectTimeout(const cpr::ConnectTimeout& requestConnectTimeout);
+        void setConnectionPool(const cpr::ConnectionPool& pool);
+
+    private:
+        std::string url;
+        std::optional<cpr::Body> body;
+        cpr::Header headers;
+        cpr::Parameters parameters;
+        std::optional<cpr::Timeout> timeout;
+        std::optional<cpr::ConnectTimeout> connectTimeout;
+        std::optional<std::size_t> appliedConnectionPoolId;
+    };
+
     extern SessionMock sessionMock;
+    extern SessionState sessionState;
+
+    void resetSessionState();
 }
