@@ -125,17 +125,24 @@ endif()
 
 include(GNUInstallDirs)
 
-# Build targets with install rpath on Mac to dramatically speed up installation
+# Installed libraries must be relocatable. Do not use
+# CMAKE_INSTALL_RPATH_USE_LINK_PATH: it records absolute dependency paths from
+# the build machine in the installed binary. External dependencies are resolved
+# by the consumer through find_package / the system loader.
 # https://gitlab.kitware.com/cmake/community/wikis/doc/cmake/RPATH-handling
-set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
-list(FIND CMAKE_PLATFORM_IMPLICIT_LINK_DIRECTORIES "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}" isSystemDir)
-if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-  if("${isSystemDir}" STREQUAL "-1")
-    set(CMAKE_INSTALL_RPATH "@loader_path/../${CMAKE_INSTALL_LIBDIR}")
-  endif()
-  set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+if(APPLE)
+  set_target_properties(InfluxDB PROPERTIES
+    INSTALL_RPATH "@loader_path"
+    INSTALL_RPATH_USE_LINK_PATH FALSE
+    BUILD_WITH_INSTALL_RPATH FALSE
+  )
+elseif(UNIX)
+  set_target_properties(InfluxDB PROPERTIES
+    INSTALL_RPATH "\$ORIGIN"
+    INSTALL_RPATH_USE_LINK_PATH FALSE
+    BUILD_WITH_INSTALL_RPATH FALSE
+  )
 endif()
-unset(isSystemDir)
 
 # Install library
 install(TARGETS InfluxDB
