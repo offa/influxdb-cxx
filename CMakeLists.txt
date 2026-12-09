@@ -55,8 +55,10 @@ include(GenerateExportHeader)
 # Set fPIC for all targets
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# Set the default build type to "RelWithDebInfo"
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+# Set the default build type to "RelWithDebInfo" for top-level single-config builds
+if(NOT INCLUDED_AS_SUBPROJECT
+   AND NOT CMAKE_BUILD_TYPE
+   AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE "RelWithDebInfo"
     CACHE
     STRING "Choose the type of build, options are: Debug Release RelWithDebInfo MinSizeRel."
