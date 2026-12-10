@@ -48,7 +48,8 @@ if (NOT WIN32)
 endif()
 
 
-add_custom_target(unittest PointTest
+set(unittest_commands
+    COMMAND PointTest
     COMMAND LineProtocolTest
     COMMAND InfluxDBTest
     COMMAND InfluxDBFactoryTest
@@ -56,16 +57,16 @@ add_custom_target(unittest PointTest
     COMMAND HttpTest
     COMMAND UriParserTest
     COMMAND QueryParserTest
-    COMMAND $<$<NOT:$<PLATFORM_ID:Windows>>:SocketTransportTest>
+    )
 
+if (NOT WIN32)
+    list(APPEND unittest_commands COMMAND SocketTransportTest)
+endif()
+
+add_custom_target(unittest ${unittest_commands}
     COMMENT "Running unit tests\n\n"
     VERBATIM
     )
-
-
-if (NOT WIN32)
-    add_dependencies(unittest SocketTransportTest)
-endif()
 
 
 if (INFLUXCXX_SYSTEMTEST)
