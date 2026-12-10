@@ -5,12 +5,14 @@ add_executable(HttpAuthST HttpAuthST.cxx)
 target_link_libraries(HttpAuthST PRIVATE InfluxDB Catch2::Catch2WithMain)
 
 
-add_custom_target(systemtest InfluxDBST
+add_custom_target(systemtest
+        COMMAND InfluxDBST
         COMMENT "Running system tests\n\n"
         VERBATIM
         )
 
-add_custom_target(systemtest-auth HttpAuthST
+add_custom_target(systemtest-auth
+        COMMAND HttpAuthST
         COMMENT "Running system tests with authentication\n\n"
         VERBATIM
         )
