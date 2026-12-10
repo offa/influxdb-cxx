@@ -72,11 +72,6 @@ message(STATUS "System Tests : ${INFLUXCXX_SYSTEMTEST}")
 message(STATUS "Werror : ${INFLUXCXX_WERROR}")
 
 
-# Add coverage flags
-if(INFLUXCXX_COVERAGE)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} --coverage")
-endif()
-
 ####################################
 # Dependencies
 ####################################

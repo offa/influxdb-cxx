@@ -1,3 +1,4 @@
+include(Coverage)
 
 find_package(Catch2 REQUIRED)
 find_package(trompeloeil REQUIRED)
