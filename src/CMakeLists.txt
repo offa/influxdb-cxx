@@ -30,6 +30,11 @@ add_influxdb_object_library(InfluxDB-Transports
 target_include_directories(InfluxDB-Transports PRIVATE ${INTERNAL_INCLUDE_DIRS})
 target_link_libraries(InfluxDB-Transports PRIVATE asio::asio)
 
+# asio #1616: Workaround GCC null-dereference false positive
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(InfluxDB-Transports PRIVATE -Wno-null-dereference)
+endif()
+
 if(WIN32)
     target_link_libraries(InfluxDB-Transports INTERFACE ws2_32 mswsock)
 endif()
@@ -100,7 +105,7 @@ target_include_directories(InfluxDB
 
 # Link targets
 target_link_libraries(InfluxDB
-  PUBLIC
+  PRIVATE
     cpr::cpr
     Threads::Threads
 )
