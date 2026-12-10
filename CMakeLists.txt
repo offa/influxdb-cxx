@@ -88,11 +88,6 @@ if(NOT TARGET asio::asio)
     find_package(Asio MODULE REQUIRED)
 endif()
 
-# asio #1616: Workaround GCC null-dereference false positive
-if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(asio::asio INTERFACE -Wno-null-dereference)
-endif()
-
 add_subdirectory(3rd-party)
 
 ####################################
