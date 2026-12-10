@@ -100,7 +100,7 @@ target_include_directories(InfluxDB
 
 # Link targets
 target_link_libraries(InfluxDB
-  PUBLIC
+  PRIVATE
     cpr::cpr
     Threads::Threads
 )
