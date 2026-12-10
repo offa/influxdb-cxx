@@ -1,3 +1,5 @@
+include(Coverage)
+
 set(INTERNAL_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/include
