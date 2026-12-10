@@ -28,7 +28,7 @@ add_influxdb_object_library(InfluxDB-Transports
     UnixSocket.cxx
     )
 target_include_directories(InfluxDB-Transports PRIVATE ${INTERNAL_INCLUDE_DIRS})
-target_link_libraries(InfluxDB-Transports PRIVATE asio::asio)
+target_link_libraries(InfluxDB-Transports PRIVATE $<BUILD_INTERFACE:asio::asio>)
 
 if(WIN32)
     target_link_libraries(InfluxDB-Transports INTERFACE ws2_32 mswsock)
@@ -36,7 +36,11 @@ endif()
 
 add_influxdb_object_library(InfluxDB-Internal LineProtocol.cxx HTTP.cxx QueryParser.cxx)
 target_include_directories(InfluxDB-Internal PRIVATE ${INTERNAL_INCLUDE_DIRS})
-target_link_libraries(InfluxDB-Internal PRIVATE cpr::cpr date::date nlohmann_json::nlohmann_json)
+target_link_libraries(InfluxDB-Internal PRIVATE
+    cpr::cpr
+    $<BUILD_INTERFACE:date::date>
+    $<BUILD_INTERFACE:nlohmann_json::nlohmann_json>
+    )
 
 
 add_influxdb_object_library(InfluxDB-Core
@@ -53,12 +57,13 @@ target_include_directories(InfluxDB-Core PUBLIC
 target_link_libraries(InfluxDB-Core PRIVATE cpr::cpr)
 
 
-add_library(InfluxDB
-    $<TARGET_OBJECTS:InfluxDB-Core>
-    $<TARGET_OBJECTS:InfluxDB-Internal>
-    $<TARGET_OBJECTS:InfluxDB-Transports>
-    )
+add_library(InfluxDB)
 add_library(InfluxData::InfluxDB ALIAS InfluxDB)
+target_link_libraries(InfluxDB PRIVATE
+    InfluxDB-Core
+    InfluxDB-Internal
+    InfluxDB-Transports
+    )
 
 # Static consumers must not see __declspec(dllimport); propagate the define to
 # both the build tree and the exported target.
@@ -84,6 +89,7 @@ set(SO_VERSION_MAJOR 2)
 set_target_properties(InfluxDB PROPERTIES
   VERSION ${SO_VERSION_MAJOR}.0.0
   SOVERSION ${SO_VERSION_MAJOR}
+  LINKER_LANGUAGE CXX
 )
 
 generate_export_header(InfluxDB EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/src/InfluxDB/influxdb_export.h")
