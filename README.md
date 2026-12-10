@@ -20,7 +20,7 @@ InfluxDB C++ client library
 ## Installation
 
 ### Build requirements
- - CMake 3.12+
+ - CMake 3.16+
  - C++20 compiler
 
 ### Dependencies
