@@ -4,8 +4,7 @@ find_package(Catch2 REQUIRED)
 find_package(trompeloeil REQUIRED)
 
 if (NOT TARGET trompeloeil::trompeloeil)
-    add_library(trompeloeil::trompeloeil INTERFACE IMPORTED)
-    target_link_libraries(trompeloeil::trompeloeil INTERFACE trompeloeil)
+    message(FATAL_ERROR "trompeloeil was found but does not provide the imported target trompeloeil::trompeloeil")
 endif()
 
 if (MSVC)
