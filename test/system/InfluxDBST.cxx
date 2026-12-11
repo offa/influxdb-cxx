@@ -33,6 +33,13 @@ namespace influxdb::test
 
     namespace
     {
+        using namespace std::chrono_literals;
+
+        constexpr std::chrono::sys_time<std::chrono::nanoseconds> toNanoseconds(std::chrono::nanoseconds duration)
+        {
+            return std::chrono::sys_time<std::chrono::nanoseconds>{duration};
+        }
+
         std::size_t countPoints(influxdb::InfluxDB& db, const std::string& measurement, const std::string& tag)
         {
             return db.query(R"(select * from ")" + measurement + R"(" where type=')" + tag + "'").size();
@@ -71,8 +78,7 @@ namespace influxdb::test
 
         SECTION("Ping nonexistent instance")
         {
-            auto nonexistent = makeDbAt("not-existing-instance", 8086, "ignore",
-                                        std::chrono::seconds{2});
+            auto nonexistent = makeDbAt("not-existing-instance", 8086, "ignore", std::chrono::seconds{2});
             CHECK_FALSE(nonexistent->ping());
         }
     }
@@ -331,22 +337,22 @@ namespace influxdb::test
         {
             db.reset();
             CHECK(countPoints(*db, "t", "prec") == 0);
-            db->write(Point{"t"}.addField("unit", "ns").addTag("type", "prec").setTimestamp(std::chrono::time_point<std::chrono::system_clock>{std::chrono::microseconds{12345}}));
+            db->write(Point{"t"}.addField("unit", "ns").addTag("type", "prec").setTimestamp(toNanoseconds(12'345us)));
             db->setTimePrecision(TimePrecision::MilliSeconds);
-            db->write(Point{"t"}.addField("unit", "ms").addTag("type", "prec").setTimestamp(std::chrono::time_point<std::chrono::system_clock>{std::chrono::milliseconds{67345}}));
+            db->write(Point{"t"}.addField("unit", "ms").addTag("type", "prec").setTimestamp(toNanoseconds(67'345ms)));
             CHECK(countPoints(*db, "t", "prec") == 2);
         }
 
         SECTION("Query with precision")
         {
             db.reset();
-            db->write(Point{"t"}.addField("unit", "ns").addTag("type", "prec").setTimestamp(std::chrono::time_point<std::chrono::system_clock>{std::chrono::microseconds{12345}}));
+            db->write(Point{"t"}.addField("unit", "ns").addTag("type", "prec").setTimestamp(toNanoseconds(12'345us)));
             db->setTimePrecision(TimePrecision::MilliSeconds);
-            db->write(Point{"t"}.addField("unit", "ms").addTag("type", "prec").setTimestamp(std::chrono::time_point<std::chrono::system_clock>{std::chrono::milliseconds{67345}}));
+            db->write(Point{"t"}.addField("unit", "ms").addTag("type", "prec").setTimestamp(toNanoseconds(67'345ms)));
 
             const auto response = db->query(R"(select * from t where type='prec' order by time asc)");
-            constexpr std::chrono::time_point<std::chrono::system_clock> t0{std::chrono::microseconds{12345}};
-            constexpr std::chrono::time_point<std::chrono::system_clock> t1{std::chrono::milliseconds{67345}};
+            constexpr auto t0{toNanoseconds(12'345us)};
+            constexpr auto t1{toNanoseconds(67'345ms)};
 
             REQUIRE(response.size() == 2);
             CHECK(response[0].getTimestamp().time_since_epoch() == t0.time_since_epoch());
