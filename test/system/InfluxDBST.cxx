@@ -21,165 +21,257 @@
 // SOFTWARE.
 
 #include "SystemTest.h"
-#include "InfluxDB/InfluxDBBuilder.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <string>
 
 namespace influxdb::test
 {
+    using Catch::Matchers::ContainsSubstring;
+
     namespace
     {
-        std::size_t querySize(influxdb::InfluxDB& db, const std::string& measurement, const std::string& tag)
+        using namespace std::chrono_literals;
+
+        constexpr std::chrono::sys_time<std::chrono::nanoseconds> toNanoseconds(std::chrono::nanoseconds duration)
         {
-            // Quote the measurement name to avoid escaped characters being incorrectly interpreted
+            return std::chrono::sys_time<std::chrono::nanoseconds>{duration};
+        }
+
+        std::size_t countPoints(influxdb::InfluxDB& db, const std::string& measurement, const std::string& tag)
+        {
             return db.query(R"(select * from ")" + measurement + R"(" where type=')" + tag + "'").size();
         }
 
-        std::size_t querySize(influxdb::InfluxDB& db, const std::string& tag)
+        std::size_t countPointsByTag(influxdb::InfluxDB& db, const std::string& tag)
         {
-            return querySize(db, "x", tag);
+            return countPoints(db, "x", tag);
         }
     }
 
     TEST_CASE("Connection configuration", "[InfluxDBST]")
     {
-        using namespace Catch::Matchers;
-
         SECTION("Connect through factory")
         {
-            auto db = InfluxDBFactory::Get("http://" + getHostFromEnv() + ":8086?db=ignore");
+            auto db = InfluxDBFactory::Get(makeDatabaseUrl("st_db_config"));
             const auto response = db->execute("show databases");
-            CHECK(response.empty() == false);
+            CHECK_FALSE(response.empty());
         }
 
         SECTION("Connect through builder")
         {
-            auto db = InfluxDBBuilder::http("http://" + getHostFromEnv() + ":8086?db=ignore")
-                          .setTimeout(std::chrono::seconds{5})
-                          .connect();
+            auto db = makeClient("st_db_config");
             const auto response = db->execute("show databases");
-            CHECK(response.empty() == false);
+            CHECK_FALSE(response.empty());
         }
     }
 
-    TEST_CASE("InfluxDB system test", "[InfluxDBST]")
+    TEST_CASE("Ping", "[InfluxDBST]")
     {
-        using namespace Catch::Matchers;
-
-        auto db = configure("st_db");
-
         SECTION("Ping up and running instance")
         {
+            auto db = makeClient("st_db_ping");
             CHECK(db->ping());
         }
 
         SECTION("Ping nonexistent instance")
         {
-            auto nonexistent = InfluxDBBuilder::http("http://not-existing-instance:8086?db=ignore")
-                                   .setTimeout(std::chrono::seconds{2})
-                                   .connect();
+            auto nonexistent = makeDbAt("not-existing-instance", 8086, "ignore", std::chrono::seconds{2});
             CHECK_FALSE(nonexistent->ping());
         }
+    }
+
+    TEST_CASE("Query on missing database", "[InfluxDBST]")
+    {
+        auto db = makeDatabaseFixture("st_db_missing_query");
+        db.drop();
 
         SECTION("Database does not exist")
         {
             const auto response = db->execute("show databases");
-            CHECK_THAT(response, !ContainsSubstring(R"(["st_db"])"));
+            CHECK_THAT(response, !ContainsSubstring(R"(["st_db_missing_query"])"));
         }
 
-        SECTION("Query on non existing database returns empty")
+        SECTION("Query on non existing database throws")
         {
-            CHECK_THROWS_AS(db->query("select * from st_db").empty(), InfluxDBException);
+            CHECK_THROWS_AS(db->query("select * from x"), InfluxDBException);
         }
+    }
+
+    TEST_CASE("Database creation", "[InfluxDBST]")
+    {
+        auto db = makeDatabaseFixture("st_db_create");
 
         SECTION("Create database if not existing")
         {
+            db.drop();
+            CHECK_THAT(db->execute("show databases"), !ContainsSubstring(R"(["st_db_create"])"));
+
             db->createDatabaseIfNotExists();
-            CHECK_THAT(db->execute("show databases"), ContainsSubstring(R"(["st_db"])"));
+            CHECK_THAT(db->execute("show databases"), ContainsSubstring(R"(["st_db_create"])"));
         }
 
         SECTION("Create database if not existing does nothing on existing database")
         {
+            db.reset();
+            db->write(Point{"sentinel"}.addField("value", 1).addTag("type", "idempotence"));
+            const auto before = countPoints(*db, "sentinel", "idempotence");
+            REQUIRE(before == 1);
+
             db->createDatabaseIfNotExists();
+
+            const auto after = countPoints(*db, "sentinel", "idempotence");
+            CAPTURE(before, after);
+            CHECK(after == before);
+            CHECK_THAT(db->execute("show databases"), ContainsSubstring(R"(["st_db_create"])"));
         }
 
         SECTION("Created database is empty")
         {
+            db.reset();
             CHECK(db->query("select * from st_db").empty());
         }
+    }
+
+    TEST_CASE("Write point", "[InfluxDBST]")
+    {
+        auto db = makeDatabaseFixture("st_db_write_point");
 
         SECTION("Write point")
         {
-            CHECK(querySize(*db, "sp") == 0);
+            db.reset();
+            CHECK(countPointsByTag(*db, "sp") == 0);
+
             db->write(Point{"x"}.addField("value", 20).addTag("type", "sp"));
-            CHECK(querySize(*db, "sp") == 1);
+            CHECK(countPointsByTag(*db, "sp") == 1);
         }
+
+        SECTION("Write multiple points")
+        {
+            db.reset();
+            CHECK(countPointsByTag(*db, "mp") == 0);
+
+            db->write(Point{"x"}.addField("n", 0).addTag("type", "mp"));
+            CHECK(countPointsByTag(*db, "mp") == 1);
+            db->write(Point{"x"}.addField("n", 1).addTag("type", "mp"));
+            CHECK(countPointsByTag(*db, "mp") == 2);
+            db->write(Point{"x"}.addField("n", 2).addTag("type", "mp"));
+            CHECK(countPointsByTag(*db, "mp") == 3);
+            db->write(Point{"x"}.addField("n", 2).addTag("type", "mp"));
+            CHECK(countPointsByTag(*db, "mp") == 4);
+        }
+
+        SECTION("Write multiple points by container")
+        {
+            db.reset();
+            CHECK(countPointsByTag(*db, "mpc") == 0);
+
+            db->write({Point{"x"}.addField("n", 0).addTag("type", "mpc"),
+                       Point{"x"}.addField("n", 1).addTag("type", "mpc"),
+                       Point{"x"}.addField("n", 2).addTag("type", "mpc")});
+
+            CHECK(countPointsByTag(*db, "mpc") == 3);
+        }
+
+        SECTION("Write of invalid line protocol throws")
+        {
+            db.reset();
+            CHECK_THROWS_AS(db->write(Point{"test,this=is ,,====,, invalid"}), InfluxDBException);
+        }
+    }
+
+    TEST_CASE("Query points", "[InfluxDBST]")
+    {
+        auto db = makeDatabaseFixture("st_db_query_points");
 
         SECTION("Query point")
         {
+            db.reset();
+            db->write(Point{"x"}.addField("value", 20).addTag("type", "sp"));
+
             const auto response = db->query("select * from x");
-            CHECK(response.size() == 1);
-            CHECK(response[0].getName() == "x");
-            CHECK(response[0].getFields() == R"(type="sp",value=20i)");
-            CHECK(response[0].getTags() == "");
+            REQUIRE(response.size() == 1);
+
+            const auto fields = response[0].getFields();
+            const auto name = response[0].getName();
+            const auto tags = response[0].getTags();
+            const std::string expectedFields{R"(type="sp",value=20i)"};
+            const std::string expectedName{"x"};
+            const std::string expectedTags{};
+            CAPTURE(fields, expectedFields);
+            CAPTURE(name, expectedName);
+            CAPTURE(tags, expectedTags);
+
+            CHECK(name == expectedName);
+            CHECK(fields == expectedFields);
+            CHECK(tags == expectedTags);
         }
 
         SECTION("Query point with no matches")
         {
+            db.reset();
             const auto response = db->query("select * from nothing_to_find");
             CHECK(response.empty());
         }
 
         SECTION("Query point grouped by tag")
         {
+            db.reset();
+            db->write(Point{"x"}.addField("value", 20).addTag("type", "sp"));
+
             const auto response = db->query("select * from x group by type");
-            CHECK(response.size() == 1);
-            CHECK(response[0].getTags() == "type=sp");
+            REQUIRE(response.size() == 1);
+
+            const auto tags = response[0].getTags();
+            const std::string expectedTags{"type=sp"};
+            CAPTURE(tags, expectedTags);
+            CHECK(tags == expectedTags);
         }
 
         SECTION("Query point throws on invalid query")
         {
+            db.reset();
             CHECK_THROWS_AS(db->query("select* from_INVALID"), InfluxDBException);
-        }
-
-        SECTION("Write multiple points")
-        {
-            CHECK(querySize(*db, "mp") == 0);
-            db->write(Point{"x"}.addField("n", 0).addTag("type", "mp"));
-            CHECK(querySize(*db, "mp") == 1);
-            db->write(Point{"x"}.addField("n", 1).addTag("type", "mp"));
-            CHECK(querySize(*db, "mp") == 2);
-            db->write(Point{"x"}.addField("n", 2).addTag("type", "mp"));
-            CHECK(querySize(*db, "mp") == 3);
-            db->write(Point{"x"}.addField("n", 2).addTag("type", "mp"));
-            CHECK(querySize(*db, "mp") == 4);
-        }
-
-        SECTION("Write multiple points by container")
-        {
-            CHECK(querySize(*db, "mpc") == 0);
-
-            db->write({Point{"x"}.addField("n", 0).addTag("type", "mpc"),
-                       Point{"x"}.addField("n", 1).addTag("type", "mpc"),
-                       Point{"x"}.addField("n", 2).addTag("type", "mpc")});
-
-            CHECK(querySize(*db, "mpc") == 3);
         }
 
         SECTION("Query points")
         {
+            db.reset();
+            db->write({Point{"x"}.addField("n", 0).addTag("type", "mpc"),
+                       Point{"x"}.addField("n", 1).addTag("type", "mpc"),
+                       Point{"x"}.addField("n", 2).addTag("type", "mpc")});
+
             const auto response = db->query(R"(select * from x where type='mpc')");
-            CHECK(response.size() == 3);
-            CHECK(response[0].getName() == "x");
-            CHECK(response[0].getFields() == R"(n=0i,type="mpc")");
-            CHECK(response[1].getName() == "x");
-            CHECK(response[1].getFields() == R"(n=1i,type="mpc")");
-            CHECK(response[2].getName() == "x");
-            CHECK(response[2].getFields() == R"(n=2i,type="mpc")");
+            REQUIRE(response.size() == 3);
+
+            const auto fields0 = response[0].getFields();
+            const auto fields1 = response[1].getFields();
+            const auto fields2 = response[2].getFields();
+            const auto name0 = response[0].getName();
+            const auto name1 = response[1].getName();
+            const auto name2 = response[2].getName();
+            const std::string expectedFields0{R"(n=0i,type="mpc")"};
+            const std::string expectedFields1{R"(n=1i,type="mpc")"};
+            const std::string expectedFields2{R"(n=2i,type="mpc")"};
+            const std::string expectedName{"x"};
+            CAPTURE(fields0, expectedFields0);
+            CAPTURE(fields1, expectedFields1);
+            CAPTURE(fields2, expectedFields2);
+            CAPTURE(name0, name1, name2, expectedName);
+
+            CHECK(name0 == expectedName);
+            CHECK(fields0 == expectedFields0);
+            CHECK(name1 == expectedName);
+            CHECK(fields1 == expectedFields1);
+            CHECK(name2 == expectedName);
+            CHECK(fields2 == expectedFields2);
         }
 
         SECTION("Query preserves large integer field values")
         {
+            db.reset();
             constexpr auto largeInteger{9007199254740993LL};
             db->write(Point{"big_int"}.addField("big", largeInteger).addTag("type", "bigint"));
 
@@ -193,92 +285,85 @@ namespace influxdb::test
             REQUIRE(itr != fields.cend());
             CHECK(std::get<long long int>(itr->second) == largeInteger);
         }
+    }
+
+    TEST_CASE("Batch write", "[InfluxDBST]")
+    {
+        auto db = makeDatabaseFixture("st_db_batch");
 
         SECTION("Write as batch doesn't send if batch size not reached")
         {
+            db.reset();
             db->batchOf(3);
 
-            CHECK(querySize(*db, "bpns") == 0);
+            CHECK(countPointsByTag(*db, "bpns") == 0);
             db->write({Point{"x"}.addField("n", 0).addTag("type", "bpns"),
                        Point{"x"}.addField("n", 1).addTag("type", "bpns")});
-            CHECK(querySize(*db, "bpns") == 0);
+            CHECK(countPointsByTag(*db, "bpns") == 0);
         }
 
         SECTION("Write as batch sends if batch size reached")
         {
+            db.reset();
             db->batchOf(2);
 
-            CHECK(querySize(*db, "bp") == 0);
+            CHECK(countPointsByTag(*db, "bp") == 0);
             db->write({Point{"x"}.addField("n", 1).addTag("type", "bp"),
                        Point{"x"}.addField("n", 2).addTag("type", "bp"),
                        Point{"x"}.addField("n", -1).addTag("type", "bp")});
-            CHECK(querySize(*db, "bp") == 2);
+            CHECK(countPointsByTag(*db, "bp") == 2);
         }
 
         SECTION("Write as batch sends if on flush")
         {
+            db.reset();
             db->batchOf(200);
 
-            CHECK(querySize(*db, "bpf") == 0);
+            CHECK(countPointsByTag(*db, "bpf") == 0);
             db->write({Point{"x"}.addField("n", 1).addTag("type", "bpf"),
                        Point{"x"}.addField("n", 2).addTag("type", "bpf"),
                        Point{"x"}.addField("n", -1).addTag("type", "bpf")});
-            CHECK(querySize(*db, "bpf") == 0);
+            CHECK(countPointsByTag(*db, "bpf") == 0);
             db->flushBatch();
-            CHECK(querySize(*db, "bpf") == 3);
+            CHECK(countPointsByTag(*db, "bpf") == 3);
         }
+    }
+
+    TEST_CASE("Timestamp precision", "[InfluxDBST]")
+    {
+        auto db = makeDatabaseFixture("st_db_precision");
 
         SECTION("Write with precision")
         {
-            CHECK(querySize(*db, "t", "prec") == 0);
-            db->write(Point{"t"}.addField("unit", "ns").addTag("type", "prec").setTimestamp(std::chrono::time_point<std::chrono::system_clock>{std::chrono::microseconds{12345}}));
+            db.reset();
+            CHECK(countPoints(*db, "t", "prec") == 0);
+            db->write(Point{"t"}.addField("unit", "ns").addTag("type", "prec").setTimestamp(toNanoseconds(12'345us)));
             db->setTimePrecision(TimePrecision::MilliSeconds);
-            db->write(Point{"t"}.addField("unit", "ms").addTag("type", "prec").setTimestamp(std::chrono::time_point<std::chrono::system_clock>{std::chrono::milliseconds{67345}}));
-            CHECK(querySize(*db, "t", "prec") == 2);
+            db->write(Point{"t"}.addField("unit", "ms").addTag("type", "prec").setTimestamp(toNanoseconds(67'345ms)));
+            CHECK(countPoints(*db, "t", "prec") == 2);
         }
 
         SECTION("Query with precision")
         {
+            db.reset();
+            db->write(Point{"t"}.addField("unit", "ns").addTag("type", "prec").setTimestamp(toNanoseconds(12'345us)));
             db->setTimePrecision(TimePrecision::MilliSeconds);
-            const auto response = db->query(R"(select * from t where type='prec' order by time asc)");
-            constexpr std::chrono::time_point<std::chrono::system_clock> t0{std::chrono::microseconds{12345}};
-            constexpr std::chrono::time_point<std::chrono::system_clock> t1{std::chrono::milliseconds{67345}};
+            db->write(Point{"t"}.addField("unit", "ms").addTag("type", "prec").setTimestamp(toNanoseconds(67'345ms)));
 
-            CHECK(response.size() <= 2);
+            const auto response = db->query(R"(select * from t where type='prec' order by time asc)");
+            constexpr auto t0{toNanoseconds(12'345us)};
+            constexpr auto t1{toNanoseconds(67'345ms)};
+
+            REQUIRE(response.size() == 2);
             CHECK(response[0].getTimestamp().time_since_epoch() == t0.time_since_epoch());
             CHECK(response[1].getTimestamp().time_since_epoch() == t1.time_since_epoch());
         }
-
-        SECTION("Write of invalid line protocol throws")
-        {
-            CHECK_THROWS_AS(db->write(Point{"test,this=is ,,====,, invalid"}), InfluxDBException);
-        }
-
-        SECTION("Write to unreachable host throws")
-        {
-            auto invalidDb = influxdb::InfluxDBFactory::Get("http://non_existing_host:1234?db=not_existing_db");
-            CHECK_THROWS_AS(invalidDb->write(Point{"test"}.addField("value", 10)), InfluxDBException);
-        }
-
-        SECTION("Write to nonexistent database throws")
-        {
-            auto invalidDb = configure("not_existing_db");
-            CHECK_THROWS_AS(invalidDb->write(Point{"test"}.addField("value", 10)), InfluxDBException);
-        }
-
-        SECTION("Cleanup")
-        {
-            db->execute("drop database st_db");
-        }
     }
 
-    TEST_CASE("String Element Escaping", "[InfluxDBST]")
+    TEST_CASE("String element escaping", "[InfluxDBST]")
     {
-        using namespace Catch::Matchers;
-
-        const std::string dbName{"st_escaped_db"};
         const std::string pointType{"escaped"};
-        auto db = configure(dbName);
+        auto db = makeDatabaseFixture("st_db_escaping");
 
         // String elements which need to be escaped in line protocol
         const std::string unescapedMeasurementName{"esc, measurement"};
@@ -287,28 +372,26 @@ namespace influxdb::test
         const std::string unescapedFieldKey{"esc,= field"};
         const std::string unescapedFieldValue{R"(esc"\value)"};
 
-        SECTION("Create test database")
-        {
-            db->createDatabaseIfNotExists();
-            CHECK_THAT(db->execute("show databases"), ContainsSubstring(dbName));
-        }
-
         SECTION("Write point with escaped string elements")
         {
-            db->createDatabaseIfNotExists();
-            CHECK(querySize(*db, unescapedMeasurementName, pointType) == 0);
+            db.reset();
+            CHECK(countPoints(*db, unescapedMeasurementName, pointType) == 0);
             db->write(Point{unescapedMeasurementName}.addTag(unescapedTagKey, unescapedTagValue).addField(unescapedFieldKey, unescapedFieldValue).addTag("type", pointType));
-            CHECK(querySize(*db, unescapedMeasurementName, pointType) == 1);
+            CHECK(countPoints(*db, unescapedMeasurementName, pointType) == 1);
         }
 
         SECTION("Queried point string elements should be unescaped")
         {
-            const auto response{db->query(R"(select * from ")" + unescapedMeasurementName + R"(" where type=')" + pointType + "'")};
-            CHECK(response.size() == 1);
+            db.reset();
+            db->write(Point{unescapedMeasurementName}.addTag(unescapedTagKey, unescapedTagValue).addField(unescapedFieldKey, unescapedFieldValue).addTag("type", pointType));
 
-            const Point& point{response.at(0)};
+            const auto response{db->query(R"(select * from ")" + unescapedMeasurementName + R"(" where type=')" + pointType + "'")};
+            REQUIRE(response.size() == 1);
+
+            const Point& point{response[0]};
 
             // Measurement
+            CAPTURE(point.getName(), unescapedMeasurementName);
             CHECK(point.getName() == unescapedMeasurementName);
 
             // Fields
@@ -323,11 +406,19 @@ namespace influxdb::test
             // String tags are put in the fields (see above)
             CHECK(point.getTagSet().size() == 0);
         }
-
-        SECTION("Cleanup")
-        {
-            db->execute("drop database " + dbName);
-        }
     }
 
+    TEST_CASE("Write to missing database", "[InfluxDBST]")
+    {
+        auto db = makeDatabaseFixture("st_db_missing_write");
+        db.drop();
+        CHECK_THROWS_AS(db->write(Point{"test"}.addField("value", 10)), InfluxDBException);
+    }
+
+    TEST_CASE("Write to unreachable host", "[InfluxDBST]")
+    {
+        auto db = makeDbAt("non_existing_host", 1234, "not_existing_db",
+                           std::chrono::seconds{2});
+        CHECK_THROWS_AS(db->write(Point{"test"}.addField("value", 10)), InfluxDBException);
+    }
 }
