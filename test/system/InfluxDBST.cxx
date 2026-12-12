@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <format>
 #include <string>
 
 namespace influxdb::test
@@ -42,7 +43,7 @@ namespace influxdb::test
 
         std::size_t countPoints(influxdb::InfluxDB& db, const std::string& measurement, const std::string& tag)
         {
-            return db.query(R"(select * from ")" + measurement + R"(" where type=')" + tag + "'").size();
+            return db.query(std::format(R"(select * from "{}" where type='{}')", measurement, tag)).size();
         }
 
         std::size_t countPointsByTag(influxdb::InfluxDB& db, const std::string& tag)
@@ -385,7 +386,7 @@ namespace influxdb::test
             db.reset();
             db->write(Point{unescapedMeasurementName}.addTag(unescapedTagKey, unescapedTagValue).addField(unescapedFieldKey, unescapedFieldValue).addTag("type", pointType));
 
-            const auto response{db->query(R"(select * from ")" + unescapedMeasurementName + R"(" where type=')" + pointType + "'")};
+            const auto response{db->query(std::format(R"(select * from "{}" where type='{}')", unescapedMeasurementName, pointType))};
             REQUIRE(response.size() == 1);
 
             const Point& point{response[0]};

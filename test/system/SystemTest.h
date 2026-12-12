@@ -32,6 +32,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
@@ -146,13 +147,12 @@ namespace influxdb::test
 
     inline std::string makeUrl(const std::string& scheme, const std::string& host, std::uint16_t port, const std::string& db, const User& user)
     {
-        const auto authString = user.name + ":" + user.pass + "@";
-        return scheme + "://" + authString + host + ":" + std::to_string(port) + "?db=" + db;
+        return std::format("{}://{}:{}@{}:{}?db={}", scheme, user.name, user.pass, host, port, db);
     }
 
     inline std::string makeUrl(const std::string& scheme, const std::string& host, std::uint16_t port, const std::string& db)
     {
-        return scheme + "://" + host + ":" + std::to_string(port) + "?db=" + db;
+        return std::format("{}://{}:{}?db={}", scheme, host, port, db);
     }
 
     inline std::string makeDatabaseUrl(const std::string& db, const User& user)
@@ -208,7 +208,7 @@ namespace influxdb::test
     {
         try
         {
-            db.execute("drop database " + name);
+            db.execute(std::format("drop database {}", name));
         }
         catch (...)
         {

@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -95,6 +96,14 @@ namespace influxdb::internal
         Endpoint endpoint;
         Query query;
     };
+
+    struct HttpConfig
+    {
+        std::string endpointUrl;
+        std::string databaseName;
+        Authentication authentication;
+    };
+
 
     namespace detail
     {
@@ -481,48 +490,17 @@ namespace influxdb::internal
         return std::move(parsed.endpoint);
     }
 
-    struct HttpConfig
-    {
-        std::string endpointUrl;
-        std::string databaseName;
-        Authentication authentication;
-    };
-
     [[nodiscard]] inline std::string makeHttpEndpointUrl(const Endpoint& endpoint)
     {
-        std::string url;
-        url.reserve(endpoint.host.size() + endpoint.path.size() + 32);
+        const std::string host = std::ranges::find(endpoint.host, ':') != std::ranges::end(endpoint.host) ? std::format("[{}]", endpoint.host) : endpoint.host;
 
-        url += endpoint.scheme == Scheme::Https ? "https" : "http";
-        url += "://";
-
-        if (std::ranges::find(endpoint.host, ':') != std::ranges::end(endpoint.host))
-        {
-            url += '[';
-            url += endpoint.host;
-            url += ']';
-        }
-        else
-        {
-            url += endpoint.host;
-        }
-
-        url += ':';
-        url += std::to_string(endpoint.port);
-
+        std::string path;
         if (!endpoint.path.empty() && endpoint.path != "/")
         {
-            if (endpoint.path.back() == '/')
-            {
-                url.append(endpoint.path.data(), endpoint.path.size() - 1);
-            }
-            else
-            {
-                url += endpoint.path;
-            }
+            path = endpoint.path.back() == '/' ? endpoint.path.substr(0, endpoint.path.size() - 1) : endpoint.path;
         }
 
-        return url;
+        return std::format("{}://{}:{}{}", (endpoint.scheme == Scheme::Https ? "https" : "http"), host, endpoint.port, path);
     }
 
     [[nodiscard]] inline HttpConfig makeHttpConfig(const Endpoint& endpoint, const Query& query)

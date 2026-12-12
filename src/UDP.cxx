@@ -27,6 +27,7 @@
 
 #include "UDP.h"
 #include "InfluxDB/InfluxDBException.h"
+#include <format>
 #include <string>
 #include <system_error>
 
@@ -50,7 +51,7 @@ namespace influxdb::transports
     }
     catch (const std::system_error& e)
     {
-        throw InfluxDBException{std::string{"UDP transport: "} + e.what()};
+        throw InfluxDBException{std::format("UDP transport: {}", e.what())};
     }
 
     void UDP::send(std::string&& message)
@@ -61,7 +62,7 @@ namespace influxdb::transports
         }
         catch (const std::system_error& e)
         {
-            throw InfluxDBException{std::string{"UDP transport: "} + e.what()};
+            throw InfluxDBException{std::format("UDP transport: {}", e.what())};
         }
     }
 
