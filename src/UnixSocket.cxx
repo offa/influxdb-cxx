@@ -27,6 +27,7 @@
 
 #include "UnixSocket.h"
 #include "InfluxDB/InfluxDBException.h"
+#include <format>
 #include <string>
 #include <system_error>
 
@@ -42,7 +43,7 @@ namespace influxdb::transports
     }
     catch (const std::system_error& e)
     {
-        throw InfluxDBException{std::string{"Unix socket transport: "} + e.what()};
+        throw InfluxDBException{std::format("Unix socket transport: {}", e.what())};
     }
 
     void UnixSocket::send(std::string&& message)
@@ -53,7 +54,7 @@ namespace influxdb::transports
         }
         catch (const std::system_error& e)
         {
-            throw InfluxDBException{std::string{"Unix socket transport: "} + e.what()};
+            throw InfluxDBException{std::format("Unix socket transport: {}", e.what())};
         }
     }
 

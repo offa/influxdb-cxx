@@ -24,6 +24,7 @@
 #include "HTTP.h"
 #include "InfluxDB/InfluxDBException.h"
 #include "UriParser.h"
+#include <format>
 
 namespace influxdb::transports
 {
@@ -98,7 +99,7 @@ namespace influxdb::transports
         }
         else if (const auto* token = std::get_if<std::string>(&authentication))
         {
-            session.UpdateHeader(cpr::Header{{"Authorization", "Token " + *token}});
+            session.UpdateHeader(cpr::Header{{"Authorization", std::format("Token {}", *token)}});
         }
 
         if (proxy)
@@ -269,7 +270,7 @@ namespace influxdb::transports
         postChecked(
             "/query",
             cpr::Parameters{
-                {"q", "CREATE DATABASE " + quoteIdentifier(databaseName)}});
+                {"q", std::format("CREATE DATABASE {}", quoteIdentifier(databaseName))}});
     }
 
 } // namespace influxdb

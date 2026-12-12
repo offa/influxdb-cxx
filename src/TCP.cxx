@@ -26,6 +26,7 @@
 
 #include "TCP.h"
 #include "InfluxDB/InfluxDBException.h"
+#include <format>
 #include <string>
 #include <system_error>
 
@@ -50,7 +51,7 @@ namespace influxdb::transports
     }
     catch (const std::system_error& e)
     {
-        throw InfluxDBException{std::string{"TCP transport: "} + e.what()};
+        throw InfluxDBException{std::format("TCP transport: {}", e.what())};
     }
 
     bool TCP::is_connected() const
@@ -67,7 +68,7 @@ namespace influxdb::transports
         }
         catch (const std::system_error& e)
         {
-            throw InfluxDBException{std::string{"TCP transport: "} + e.what()};
+            throw InfluxDBException{std::format("TCP transport: {}", e.what())};
         }
     }
 
@@ -80,7 +81,7 @@ namespace influxdb::transports
         }
         catch (const std::system_error& e)
         {
-            throw InfluxDBException{std::string{"TCP transport: "} + e.what()};
+            throw InfluxDBException{std::format("TCP transport: {}", e.what())};
         }
     }
 
