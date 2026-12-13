@@ -26,22 +26,27 @@
 
 #include <array>
 #include <charconv>
+#include <concepts>
+#include <cstddef>
+#include <limits>
 #include <string>
 #include <system_error>
 
 namespace influxdb::internal
 {
-    // Formats a double as the shortest decimal representation that round-trips
-    // to the same value.
-    inline std::string formatDouble(double value)
+    // Formats a floating-point value as the shortest decimal representation
+    // that round-trips to the same value.
+    template <std::floating_point T>
+    std::string formatFloatingPoint(T value)
     {
-        std::array<char, 64> buffer{};
-        const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
-        if (result.ec != std::errc{})
+        constexpr std::size_t bufferSize{std::numeric_limits<T>::max_digits10 + 16};
+        std::array<char, bufferSize> buffer;
+        const auto [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+        if (ec != std::errc{})
         {
-            throw InfluxDBException{"Failed to format double field value"};
+            throw InfluxDBException{"Failed to format floating-point field value"};
         }
 
-        return std::string(buffer.data(), result.ptr);
+        return std::string(buffer.data(), ptr);
     }
 }

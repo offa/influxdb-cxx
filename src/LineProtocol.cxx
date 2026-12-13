@@ -108,7 +108,9 @@ namespace influxdb
                                [&convert](long long int v)
                                { convert << v << 'i'; },
                                [&convert](double v)
-                               { convert << internal::formatDouble(v); },
+                               { convert << internal::formatFloatingPoint(v); },
+                               [&convert](float v)
+                               { convert << internal::formatFloatingPoint(v); },
                                [&convert](const std::string& v)
                                { convert << '"' << LineProtocol::EscapeStringElement(LineProtocol::ElementType::FieldValue, v) << '"'; },
                                [&convert](bool v)

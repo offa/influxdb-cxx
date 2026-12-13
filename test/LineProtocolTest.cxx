@@ -124,6 +124,43 @@ namespace influxdb::test
         CHECK(formatAndParse(1.0) == "1");
     }
 
+    TEST_CASE("Float field values round-trip", "[LineProtocolTest]")
+    {
+        const auto lineProtocol = withDefaults();
+
+        const auto formatAndParse = [&lineProtocol](float value)
+        {
+            const auto line = lineProtocol.format(Point{"p"}.addField("value", value).setTimestamp(ignoreTimestamp));
+            const std::string prefix{"p value="};
+            const std::string suffix{" 54000000"};
+
+            REQUIRE_THAT(line, StartsWith(prefix));
+            REQUIRE_THAT(line, EndsWith(suffix));
+
+            const auto number = line.substr(prefix.size(), line.size() - prefix.size() - suffix.size());
+            float parsed{};
+            const auto [ptr, ec] = std::from_chars(number.data(), number.data() + number.size(), parsed);
+            CAPTURE(value, number);
+            REQUIRE(ec == std::errc{});
+            REQUIRE(ptr == number.data() + number.size());
+            if (std::signbit(value))
+            {
+                REQUIRE(std::signbit(parsed));
+            }
+            REQUIRE_THAT(parsed, WithinULP(value, 0));
+            return number;
+        };
+
+        CHECK(formatAndParse(3.141592f) == "3.141592");
+        formatAndParse(1.2345e-34f);
+        formatAndParse(555.5555f);
+        formatAndParse(std::numeric_limits<float>::min());
+        formatAndParse(std::numeric_limits<float>::denorm_min());
+        formatAndParse(std::numeric_limits<float>::max());
+        CHECK(formatAndParse(1.0f) == "1");
+        CHECK(formatAndParse(-0.0f) == "-0");
+    }
+
     TEST_CASE("Measurement with multiple values", "[LineProtocolTest]")
     {
         const auto point = Point{"multiFieldPoint"}
