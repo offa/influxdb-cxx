@@ -331,6 +331,26 @@ namespace influxdb::test
             REQUIRE(std::holds_alternative<double>(*largeField));
             CHECK_THAT(std::get<double>(*largeField), WithinULP(large, 0));
         }
+
+        SECTION("Query preserves float field values")
+        {
+            db.reset();
+            constexpr auto value{3.141592f};
+            db->write(Point{"floats"}
+                          .addField("value", value)
+                          .addTag("type", "float"));
+            const auto response = db->query(R"(select * from floats where type='float' and value=3.141592)");
+            REQUIRE(response.size() == 1);
+
+            const auto& fields = response[0].getFieldSet();
+            const auto itr = std::find_if(fields.cbegin(), fields.cend(),
+                                          [](const auto& field)
+                                          { return field.first == "value"; });
+            REQUIRE(itr != fields.cend());
+            REQUIRE(std::holds_alternative<double>(itr->second));
+            CHECK_THAT(std::get<double>(itr->second), WithinULP(double{3.141592}, 0));
+            CHECK(static_cast<float>(std::get<double>(itr->second)) == value);
+        }
     }
 
     TEST_CASE("Batch write", "[InfluxDBST]")

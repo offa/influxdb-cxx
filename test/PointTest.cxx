@@ -25,6 +25,7 @@
 #include <cmath>
 #include <limits>
 #include <system_error>
+#include <variant>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_all.hpp>
 
@@ -90,6 +91,13 @@ namespace influxdb::test
         const auto point = Point{"test"}
                                .addField("double_f", double{-456.78934345});
         CHECK_THAT(point.getFields(), Equals(R"(double_f=-456.78934345)"));
+    }
+
+    TEST_CASE("Measurement of float type", "[PointTest]")
+    {
+        const auto point = Point{"test"}.addField("float_f", 3.141592f);
+        REQUIRE(std::holds_alternative<float>(point.getFieldSet().front().second));
+        CHECK_THAT(point.getFields(), Equals(R"(float_f=3.141592)"));
     }
 
     TEST_CASE("Measurement of bool type", "[PointTest]")
@@ -177,5 +185,34 @@ namespace influxdb::test
 
         checkValue(1e-300);
         checkValue(3.859);
+    }
+
+    TEST_CASE("Float field values round-trip through getFields", "[PointTest]")
+    {
+        const auto checkValue = [](float value)
+        {
+            const auto point = Point{"test"}.addField("float_field", value);
+            REQUIRE(std::holds_alternative<float>(point.getFieldSet().front().second));
+            const auto fields = point.getFields();
+            const auto separator = fields.find('=');
+            REQUIRE(separator != std::string::npos);
+            const auto number = fields.substr(separator + 1);
+
+            float parsed{};
+            const auto [ptr, ec] = std::from_chars(number.data(), number.data() + number.size(), parsed);
+            CAPTURE(value, number);
+            REQUIRE(ec == std::errc{});
+            REQUIRE(ptr == number.data() + number.size());
+            if (std::signbit(value))
+            {
+                REQUIRE(std::signbit(parsed));
+            }
+            REQUIRE_THAT(parsed, WithinULP(value, 0));
+        };
+
+        checkValue(1.2345e-34f);
+        checkValue(3.141592f);
+        checkValue(555.5555f);
+        checkValue(1.0f);
     }
 }
