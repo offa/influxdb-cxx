@@ -21,55 +21,114 @@
 // SOFTWARE.
 
 #include "InfluxDB/InfluxDBBuilder.h"
-#include "EndpointTransport.h"
 #include "HTTP.h"
 #include "UriParser.h"
+#include "InfluxDB/InfluxDBException.h"
+#include "InfluxDB/Transport.h"
+#include <chrono>
+#include <optional>
+#include <utility>
 
 namespace influxdb
 {
-    InfluxDBBuilder::InfluxDBBuilder(std::unique_ptr<Transport> impl)
-        : transport(std::move(impl))
+    struct InfluxDBBuilder::Impl
     {
+        explicit Impl(internal::HttpConfig httpConfig)
+            : config(std::move(httpConfig))
+        {
+        }
+
+        internal::HttpConfig config;
+        std::optional<Proxy> proxy;
+        std::optional<std::chrono::milliseconds> timeout;
+        std::optional<bool> verifyCertificate;
+    };
+
+    InfluxDBBuilder::InfluxDBBuilder(std::unique_ptr<Impl> state)
+        : impl(std::move(state))
+    {
+    }
+
+    InfluxDBBuilder::InfluxDBBuilder(InfluxDBBuilder&&) noexcept = default;
+    InfluxDBBuilder& InfluxDBBuilder::operator=(InfluxDBBuilder&&) noexcept = default;
+    InfluxDBBuilder::~InfluxDBBuilder() = default;
+
+    InfluxDBBuilder::Impl& InfluxDBBuilder::requireImpl()
+    {
+        if (!impl)
+        {
+            throw InfluxDBException{"InfluxDBBuilder has already been consumed by connect()"};
+        }
+        return *impl;
     }
 
     std::unique_ptr<InfluxDB> InfluxDBBuilder::connect()
     {
-        return std::make_unique<InfluxDB>(std::move(transport));
+        auto& state = requireImpl();
+
+        auto http = std::make_unique<transports::HTTP>(state.config);
+        if (state.proxy.has_value())
+        {
+            http->setProxy(*state.proxy);
+        }
+        if (state.timeout.has_value())
+        {
+            http->setTimeout(*state.timeout);
+        }
+        if (state.verifyCertificate.has_value())
+        {
+            http->setVerifyCertificate(*state.verifyCertificate);
+        }
+
+        std::unique_ptr<Transport> transport = std::move(http);
+        auto db = std::make_unique<InfluxDB>(std::move(transport));
+        impl.reset();
+        return db;
     }
 
-    InfluxDBBuilder&& InfluxDBBuilder::setBasicAuthentication(const std::string& user, const std::string& pass)
+    InfluxDBBuilder& InfluxDBBuilder::setBasicAuthentication(const std::string& user, const std::string& pass)
     {
-        dynamic_cast<transports::HTTP&>(*transport).setBasicAuthentication(user, pass);
-        return std::move(*this);
+        auto& state = requireImpl();
+
+        internal::Authentication authentication{};
+        authentication.type = internal::AuthenticationType::Basic;
+        authentication.username = user;
+        authentication.password = pass;
+        state.config.authentication = std::move(authentication);
+        return *this;
     }
 
-    InfluxDBBuilder&& InfluxDBBuilder::setAuthToken(const std::string& token)
+    InfluxDBBuilder& InfluxDBBuilder::setAuthToken(const std::string& token)
     {
-        dynamic_cast<transports::HTTP&>(*transport).setAuthToken(token);
-        return std::move(*this);
+        auto& state = requireImpl();
+
+        internal::Authentication authentication{};
+        authentication.type = internal::AuthenticationType::ApiKey;
+        authentication.apiKey = token;
+        state.config.authentication = std::move(authentication);
+        return *this;
     }
 
-    InfluxDBBuilder&& InfluxDBBuilder::setProxy(const Proxy& proxy)
+    InfluxDBBuilder& InfluxDBBuilder::setProxy(const Proxy& proxy)
     {
-        dynamic_cast<transports::HTTP&>(*transport).setProxy(proxy);
-        return std::move(*this);
+        requireImpl().proxy = proxy;
+        return *this;
     }
 
-    InfluxDBBuilder&& InfluxDBBuilder::setTimeout(std::chrono::milliseconds timeout)
+    InfluxDBBuilder& InfluxDBBuilder::setTimeout(std::chrono::milliseconds timeout)
     {
-        dynamic_cast<transports::HTTP&>(*transport).setTimeout(timeout);
-        return std::move(*this);
+        requireImpl().timeout = timeout;
+        return *this;
     }
 
-    InfluxDBBuilder&& InfluxDBBuilder::setVerifyCertificate(bool verify)
+    InfluxDBBuilder& InfluxDBBuilder::setVerifyCertificate(bool verify)
     {
-        dynamic_cast<transports::HTTP&>(*transport).setVerifyCertificate(verify);
-        return std::move(*this);
+        requireImpl().verifyCertificate = verify;
+        return *this;
     }
 
     InfluxDBBuilder InfluxDBBuilder::http(const std::string& url)
     {
-        const auto parsed = internal::parseUri(url);
-        return InfluxDBBuilder{internal::withHttpTransport(parsed.endpoint, parsed.query)};
+        return InfluxDBBuilder{std::make_unique<Impl>(internal::parseHttpConfig(url))};
     }
 }

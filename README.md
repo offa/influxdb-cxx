@@ -184,6 +184,8 @@ auto influxdb = influxdb::InfluxDBBuilder::http("http://localhost:8086?db=test")
     .connect();
 ```
 
+A successful `connect()` consumes the builder. Configure all options before connecting; reusing a consumed builder throws `InfluxDBException`.
+
 ### Configuration by URI
 
 An underlying transport is configurable by passing an URI. `[protocol]` determines the actual transport type:
