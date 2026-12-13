@@ -26,9 +26,9 @@
 ///
 
 #include "InfluxDB/Point.h"
+#include "NumberFormat.h"
 #include <chrono>
 #include <sstream>
-#include <iomanip>
 
 namespace influxdb
 {
@@ -89,7 +89,6 @@ namespace influxdb
     std::string Point::getFields() const
     {
         std::stringstream convert;
-        convert << std::setprecision(floatsPrecision) << std::fixed;
         bool addComma{false};
         for (const auto& field : mFields)
         {
@@ -105,7 +104,7 @@ namespace influxdb
                            [&convert](long long int v)
                            { convert << v << 'i'; },
                            [&convert](double v)
-                           { convert << v; },
+                           { convert << internal::formatDouble(v); },
                            [&convert](const std::string& v)
                            { convert << '"' << v << '"'; },
                            [&convert](bool v)

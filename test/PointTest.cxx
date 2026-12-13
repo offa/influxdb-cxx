@@ -21,7 +21,10 @@
 // SOFTWARE.
 
 #include "InfluxDB/Point.h"
+#include <charconv>
+#include <cmath>
 #include <limits>
+#include <system_error>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_all.hpp>
 
@@ -55,12 +58,10 @@ namespace influxdb::test
                                .addField("uint_field", std::numeric_limits<unsigned int>::max())
                                .addField("ulonglong_field", std::numeric_limits<unsigned long long int>::max());
 
-        // Set float precision to default for this test to ensure the expected double field value
-        Point::floatsPrecision = defaultFloatsPrecision;
         CHECK_THAT(point.getFields(), Equals("int_field=3i,"
                                              "longlong_field=1234i,"
                                              "string_field=\"string value\","
-                                             "double_field=3.858999999999999986,"
+                                             "double_field=3.859,"
                                              "bool_true_field=true,"
                                              "bool_false_field=false,"
                                              "uint_field=4294967295u,"
@@ -152,33 +153,29 @@ namespace influxdb::test
         CHECK(point.getTimestamp() == timeStamp);
     }
 
-    TEST_CASE("Float field precision can be adjusted", "[PointTest]")
+    TEST_CASE("Double field values round-trip through getFields", "[PointTest]")
     {
-        Point::floatsPrecision = 3;
-        const auto pointPrecision3 = Point{"test"}.addField("float_field", 3.123456789);
-        CHECK_THAT(pointPrecision3.getFields(), Equals("float_field=3.123"));
+        const auto checkValue = [](double value)
+        {
+            const auto point = Point{"test"}.addField("float_field", value);
+            const auto fields = point.getFields();
+            const auto separator = fields.find('=');
+            REQUIRE(separator != std::string::npos);
+            const auto number = fields.substr(separator + 1);
 
-        Point::floatsPrecision = 1;
-        const auto pointPrecision1 = Point{"test"}.addField("float_field", 50.123456789);
-        CHECK_THAT(pointPrecision1.getFields(), Equals("float_field=50.1"));
+            double parsed{};
+            const auto [ptr, ec] = std::from_chars(number.data(), number.data() + number.size(), parsed);
+            CAPTURE(value, number);
+            REQUIRE(ec == std::errc{});
+            REQUIRE(ptr == number.data() + number.size());
+            if (std::signbit(value))
+            {
+                REQUIRE(std::signbit(parsed));
+            }
+            REQUIRE(parsed == value);
+        };
 
-        const auto secondPointPrecision1 = Point{"test"}.addField("float_field", 5.99);
-        CHECK_THAT(secondPointPrecision1.getFields(), Equals("float_field=6.0"));
-    }
-
-    TEST_CASE("Float field precision with scientific values", "[PointTest]")
-    {
-        Point::floatsPrecision = 5;
-        const auto point0 = Point{"test"}.addField("float_field", 123456789.0);
-        CHECK_THAT(point0.getFields(), Equals("float_field=123456789.00000"));
-
-        const auto point1 = Point{"test"}.addField("float_field", 1.23456789E+8);
-        CHECK_THAT(point1.getFields(), Equals("float_field=123456789.00000"));
-
-        const auto point2 = Point{"test"}.addField("float_field", 1.23456789E-3);
-        CHECK_THAT(point2.getFields(), Equals("float_field=0.00123"));
-
-        const auto point3 = Point{"test"}.addField("float_field", 1.23456789E-6);
-        CHECK_THAT(point3.getFields(), Equals("float_field=0.00000"));
+        checkValue(1e-300);
+        checkValue(3.859);
     }
 }

@@ -26,7 +26,10 @@
 #include <chrono>
 #include <cstddef>
 #include <format>
+#include <limits>
 #include <string>
+#include <string_view>
+#include <variant>
 
 namespace influxdb::test
 {
@@ -285,6 +288,46 @@ namespace influxdb::test
                                           { return field.first == "big"; });
             REQUIRE(itr != fields.cend());
             CHECK(std::get<long long int>(itr->second) == largeInteger);
+        }
+
+        SECTION("Query preserves double field values")
+        {
+            db.reset();
+            constexpr auto tiny{1e-300};
+            constexpr auto ordinary{0.1};
+            constexpr auto large{std::numeric_limits<double>::max()};
+            db->write(Point{"doubles"}
+                          .addField("tiny", tiny)
+                          .addField("ordinary", ordinary)
+                          .addField("large", large)
+                          .addTag("type", "double"));
+
+            const auto response = db->query(R"(select * from doubles where type='double')");
+            REQUIRE(response.size() == 1);
+
+            const auto& fields = response[0].getFieldSet();
+            const auto findField = [&fields](std::string_view name) -> const Point::FieldValue*
+            {
+                const auto itr = std::find_if(fields.cbegin(), fields.cend(),
+                                              [name](const auto& field)
+                                              { return field.first == name; });
+                return itr == fields.cend() ? nullptr : &itr->second;
+            };
+
+            const auto* tinyField = findField("tiny");
+            REQUIRE(tinyField != nullptr);
+            REQUIRE(std::holds_alternative<double>(*tinyField));
+            CHECK(std::get<double>(*tinyField) == tiny);
+
+            const auto* ordinaryField = findField("ordinary");
+            REQUIRE(ordinaryField != nullptr);
+            REQUIRE(std::holds_alternative<double>(*ordinaryField));
+            CHECK(std::get<double>(*ordinaryField) == ordinary);
+
+            const auto* largeField = findField("large");
+            REQUIRE(largeField != nullptr);
+            REQUIRE(std::holds_alternative<double>(*largeField));
+            CHECK(std::get<double>(*largeField) == large);
         }
     }
 
