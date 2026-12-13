@@ -41,11 +41,9 @@ namespace influxdb::internal
             std::istringstream timeString{value};
             std::chrono::sys_time<std::chrono::nanoseconds> timeStamp{};
 
-            if (!date::from_stream(timeString, "%FT%T%Z", timeStamp) ||
-                timeString.peek() != std::char_traits<char>::eof())
+            if (!date::from_stream(timeString, "%FT%T%Z", timeStamp) || timeString.peek() != std::char_traits<char>::eof())
             {
-                throw InfluxDBException{
-                    std::format("InfluxDB query: invalid timestamp '{}'", value)};
+                throw InfluxDBException{std::format("InfluxDB query: invalid timestamp '{}'", value)};
             }
 
             return timeStamp;
@@ -113,8 +111,7 @@ namespace influxdb::internal
                     // Keep ordinary integers signed and reserve the unsigned type
                     // for values that cannot be represented as long long.
                     const auto number = value.get<unsigned long long int>();
-                    if (number <= static_cast<unsigned long long int>(
-                                      std::numeric_limits<long long int>::max()))
+                    if (number <= static_cast<unsigned long long int>(std::numeric_limits<long long int>::max()))
                     {
                         point.addField(column, static_cast<long long int>(number));
                     }
@@ -180,9 +177,33 @@ namespace influxdb::internal
 
         void checkError(const nlohmann::json& obj)
         {
-            if (const auto err = obj.find("error"); err != obj.end())
+            if (const auto err = obj.find("error"); err != obj.end() && !err->is_null())
             {
-                throw InfluxDBException{std::format("InfluxDB query error: {}", valueToString(*err))};
+                throw InfluxDBException{std::format("InfluxDB error: {}", valueToString(*err))};
+            }
+
+            // InfluxDB 2.x reports errors as {"code": "...", "message": "..."}.
+            const auto code = obj.find("code");
+            const auto message = obj.find("message");
+            if (code != obj.end() && code->is_string() && message != obj.end() && message->is_string())
+            {
+                throw InfluxDBException{std::format("InfluxDB error: {} ({})", message->get<std::string>(), code->get<std::string>())};
+            }
+        }
+
+        void checkDocumentErrors(const nlohmann::json& document)
+        {
+            checkError(document);
+
+            if (const auto results = document.find("results"); results != document.end() && results->is_array())
+            {
+                for (const auto& result : *results)
+                {
+                    if (result.is_object())
+                    {
+                        checkError(result);
+                    }
+                }
             }
         }
 
@@ -194,7 +215,7 @@ namespace influxdb::internal
         try
         {
             const auto document = nlohmann::json::parse(content);
-            checkError(document);
+            checkDocumentErrors(document);
 
             const auto resultsItr = document.find("results");
 
@@ -211,8 +232,6 @@ namespace influxdb::internal
                 {
                     continue;
                 }
-
-                checkError(result);
 
                 const auto seriesItr = result.find("series");
                 if (seriesItr == result.end() || !seriesItr->is_array())
@@ -233,6 +252,32 @@ namespace influxdb::internal
         {
             throw InfluxDBException{std::format("InfluxDB query: JSON parsing failed: {}", e.what())};
         }
+    }
+
+    void checkResponseError(const std::string& content)
+    {
+        if (content.empty())
+        {
+            return;
+        }
+
+        nlohmann::json document;
+        try
+        {
+            document = nlohmann::json::parse(content);
+        }
+        catch (const nlohmann::json::exception&)
+        {
+            // execute() returns non-JSON response bodies verbatim.
+            return;
+        }
+
+        if (!document.is_object())
+        {
+            return;
+        }
+
+        checkDocumentErrors(document);
     }
 
 }

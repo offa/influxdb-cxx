@@ -449,6 +449,18 @@ namespace influxdb::test
         CHECK_THROWS_AS(influxdb::internal::queryImpl(response), InfluxDBException);
     }
 
+    TEST_CASE("Query throws on InfluxDB 2 error response", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "code": "invalid",
+  "message": "invalid query"
+}
+)";
+
+        CHECK_THROWS_AS(influxdb::internal::queryImpl(response), InfluxDBException);
+    }
+
     TEST_CASE("Query returns empty result for response with empty series array", "[QueryParserTest]")
     {
         const std::string response = R"(
@@ -686,6 +698,23 @@ namespace influxdb::test
 )";
 
         CHECK_THROWS_AS(internal::queryImpl(response), InfluxDBException);
+    }
+
+    TEST_CASE("Response error check throws on error payloads", "[QueryParserTest]")
+    {
+        CHECK_THROWS_AS(internal::checkResponseError(R"({"error": "database not found"})"), InfluxDBException);
+        CHECK_THROWS_AS(internal::checkResponseError(R"({"results": [{"statement_id": 0, "error": "error parsing query"}]})"), InfluxDBException);
+        CHECK_THROWS_AS(internal::checkResponseError(R"({"results": [{"statement_id": 0}, {"statement_id": 1, "error": "failed"}]})"), InfluxDBException);
+        CHECK_THROWS_AS(internal::checkResponseError(R"({"code": "invalid", "message": "invalid query"})"), InfluxDBException);
+    }
+
+    TEST_CASE("Response error check accepts non-error responses", "[QueryParserTest]")
+    {
+        CHECK_NOTHROW(internal::checkResponseError(""));
+        CHECK_NOTHROW(internal::checkResponseError(" \n\t"));
+        CHECK_NOTHROW(internal::checkResponseError("OK"));
+        CHECK_NOTHROW(internal::checkResponseError(R"({"results": [{"statement_id": 0}]})"));
+        CHECK_NOTHROW(internal::checkResponseError(R"({"results": [{"statement_id": 0, "error": null}]})"));
     }
 
 }
