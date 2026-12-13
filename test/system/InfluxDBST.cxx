@@ -104,6 +104,11 @@ namespace influxdb::test
         {
             CHECK_THROWS_AS(db->query("select * from x"), InfluxDBException);
         }
+
+        SECTION("Execute on non existing database throws")
+        {
+            CHECK_THROWS_AS(db->execute("select * from x"), InfluxDBException);
+        }
     }
 
     TEST_CASE("Database creation", "[InfluxDBST]")

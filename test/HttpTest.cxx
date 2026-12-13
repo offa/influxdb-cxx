@@ -401,6 +401,33 @@ namespace influxdb::test
         REQUIRE_THROWS_AS(http.createDatabase(), InfluxDBException);
     }
 
+    TEST_CASE("Create database throws on InfluxDB error payload", "[HttpTest]")
+    {
+        const auto body = GENERATE(
+            std::string{R"({"error": "database creation failed"})"},
+            std::string{R"({"results": [{"statement_id": 0, "error": "database creation failed"}]})"});
+        CAPTURE(body);
+
+        auto http = createHttp();
+
+        REQUIRE_CALL(sessionMock, Post()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_OK, body));
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, SetParameters(_));
+
+        REQUIRE_THROWS_AS(http.createDatabase(), InfluxDBException);
+    }
+
+    TEST_CASE("Create database accepts JSON response without errors", "[HttpTest]")
+    {
+        auto http = createHttp();
+
+        REQUIRE_CALL(sessionMock, Post()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_OK, R"({"results": [{"statement_id": 0}]})"));
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, SetParameters(_));
+
+        CHECK_NOTHROW(http.createDatabase());
+    }
+
     TEST_CASE("Set authentication is applied to the next request", "[HttpTest]")
     {
         auto http = createHttp();
@@ -573,6 +600,40 @@ namespace influxdb::test
         ALLOW_CALL(sessionMock, SetParameters(_));
 
         REQUIRE_THROWS_AS(http.execute("fail-execution"), InfluxDBException);
+    }
+
+    TEST_CASE("Execute throws on InfluxDB error payload", "[HttpTest]")
+    {
+        const auto body = GENERATE(
+            std::string{R"({"error": "database not found"})"},
+            std::string{R"({"results": [{"statement_id": 0, "error": "error parsing query"}]})"},
+            std::string{R"({"code": "invalid", "message": "invalid query"})"});
+        CAPTURE(body);
+
+        auto http = createHttp();
+
+        REQUIRE_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_OK, body));
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, SetParameters(_));
+
+        REQUIRE_THROWS_AS(http.execute("show databases"), InfluxDBException);
+    }
+
+    TEST_CASE("Execute accepts JSON response without errors", "[HttpTest]")
+    {
+        const auto body = GENERATE(
+            std::string{},
+            std::string{R"({"results": [{"statement_id": 0}]})"},
+            std::string{R"({"results": [{"statement_id": 0, "error": null}]})"});
+        CAPTURE(body);
+
+        auto http = createHttp();
+
+        REQUIRE_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_OK, body));
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, SetParameters(_));
+
+        CHECK(http.execute("show databases") == body);
     }
 
     TEST_CASE("Ping returns true if successful", "[HttpTest]")

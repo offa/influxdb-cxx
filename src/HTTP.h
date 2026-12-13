@@ -112,7 +112,7 @@ namespace influxdb::transports
 
         std::string queryText(cpr::Parameters params) const;
 
-        void postChecked(
+        cpr::Response postChecked(
             const std::string& path,
             cpr::Parameters params,
             std::optional<cpr::Body> body = std::nullopt,

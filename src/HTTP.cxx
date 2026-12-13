@@ -23,6 +23,7 @@
 
 #include "HTTP.h"
 #include "InfluxDB/InfluxDBException.h"
+#include "QueryParser.h"
 #include "UriParser.h"
 #include <format>
 
@@ -174,18 +175,21 @@ namespace influxdb::transports
         return response.text;
     }
 
-    void HTTP::postChecked(
+    cpr::Response HTTP::postChecked(
         const std::string& path,
         cpr::Parameters params,
         std::optional<cpr::Body> body,
         std::optional<cpr::Header> headers) const
     {
-        checkResponse(perform(
+        auto response = perform(
             Method::Post,
             path,
             std::move(params),
             std::move(body),
-            std::move(headers)));
+            std::move(headers));
+
+        checkResponse(response);
+        return response;
     }
 
     std::string HTTP::query(const std::string& query)
@@ -262,15 +266,19 @@ namespace influxdb::transports
 
     std::string HTTP::execute(const std::string& cmd)
     {
-        return queryText(queryParameters(cmd));
+        auto text = queryText(queryParameters(cmd));
+        internal::checkResponseError(text);
+        return text;
     }
 
     void HTTP::createDatabase()
     {
-        postChecked(
+        const auto response = postChecked(
             "/query",
             cpr::Parameters{
                 {"q", std::format("CREATE DATABASE {}", quoteIdentifier(databaseName))}});
+
+        internal::checkResponseError(response.text);
     }
 
 } // namespace influxdb

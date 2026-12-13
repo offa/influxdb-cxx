@@ -31,4 +31,8 @@ namespace influxdb::internal
 {
     std::vector<Point> queryImpl(const std::string& content);
 
+    /// Throws InfluxDBException when the response body reports an error.
+    /// Empty, non-JSON, and non-object bodies are ignored.
+    void checkResponseError(const std::string& content);
+
 }
