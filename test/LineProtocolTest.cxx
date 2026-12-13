@@ -73,15 +73,15 @@ namespace influxdb::test
 
         const auto lineProtocol = withDefaults();
         CHECK_THAT(lineProtocol.format(point), Equals("multitype "
-                                                       "int_value=567i,"
-                                                       "longlong_value=1234567890i,"
-                                                       "double_value=123.4567,"
-                                                       "string_value=\"abc def ghi\","
-                                                       "bool_true_field=true,"
-                                                       "bool_false_field=false,"
-                                                       "uint_field=4294967295u,"
-                                                       "ulonglong_field=18446744073709551615u"
-                                                       " 54000000"));
+                                                      "int_value=567i,"
+                                                      "longlong_value=1234567890i,"
+                                                      "double_value=123.4567,"
+                                                      "string_value=\"abc def ghi\","
+                                                      "bool_true_field=true,"
+                                                      "bool_false_field=false,"
+                                                      "uint_field=4294967295u,"
+                                                      "ulonglong_field=18446744073709551615u"
+                                                      " 54000000"));
     }
 
     TEST_CASE("Double field values round-trip", "[LineProtocolTest]")
