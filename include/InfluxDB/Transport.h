@@ -71,7 +71,9 @@ namespace influxdb
         }
 
         /// Sets the timestamp precision.
-        virtual void setTimePrecision([[maybe_unused]] TimePrecision precision) {}
+        virtual void setTimePrecision([[maybe_unused]] TimePrecision precision)
+        {
+        }
 
         virtual bool ping()
         {
