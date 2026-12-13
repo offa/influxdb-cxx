@@ -89,7 +89,7 @@ namespace influxdb::test
     {
         const auto point = Point{"test"}
                                .addField("double_f", double{-456.78934345});
-        CHECK_THAT(point.getFields(), Matches(R"(double_f=-456.[78][0-9]*)"));
+        CHECK_THAT(point.getFields(), Equals(R"(double_f=-456.78934345)"));
     }
 
     TEST_CASE("Measurement of bool type", "[PointTest]")

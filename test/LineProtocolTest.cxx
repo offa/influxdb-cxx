@@ -72,7 +72,7 @@ namespace influxdb::test
                                .setTimestamp(ignoreTimestamp);
 
         const auto lineProtocol = withDefaults();
-        CHECK_THAT(lineProtocol.format(point), Matches("multitype "
+        CHECK_THAT(lineProtocol.format(point), Equals("multitype "
                                                        "int_value=567i,"
                                                        "longlong_value=1234567890i,"
                                                        "double_value=123.4567,"
