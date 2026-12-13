@@ -269,6 +269,19 @@ namespace influxdb::test
         db.write(Point{"p"}.addField("f", 1).setTimestamp(std::chrono::time_point<std::chrono::system_clock>{std::chrono::milliseconds{67}}));
     }
 
+    TEST_CASE("Set time precision keeps local precision when transport throws", "[InfluxDBTest]")
+    {
+        using trompeloeil::_;
+
+        auto mock = std::make_shared<TransportMock>();
+        REQUIRE_CALL(*mock, setTimePrecision(_)).THROW(InfluxDBException{"Intentional"});
+        REQUIRE_CALL(*mock, send("p f=1i 4567000000"));
+
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        CHECK_THROWS_AS(db.setTimePrecision(TimePrecision::MilliSeconds), InfluxDBException);
+        db.write(Point{"p"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+    }
+
     TEST_CASE("Ping instance", "[InfluxDBTest]")
     {
         auto mock = std::make_shared<TransportMock>();

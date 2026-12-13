@@ -88,6 +88,9 @@ namespace influxdb
         std::string execute(const std::string& cmd);
 
         /// Sets the timestamp precision
+        ///
+        /// For non-HTTP transports, configure the receiver to use the same
+        /// precision.
         /// \param precision
         void setTimePrecision(TimePrecision precision);
 

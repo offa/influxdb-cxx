@@ -45,8 +45,6 @@ namespace influxdb::transports
         /// Sends blob via UDP
         void send(std::string&& message) override;
 
-        void setTimePrecision(TimePrecision precision) override;
-
     private:
         /// Asio I/O functionality
         asio::io_context mIoContext;

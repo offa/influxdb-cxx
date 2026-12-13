@@ -163,8 +163,10 @@ The InfluxDB C++ client provides the following public methods. Availability depe
 | Execute command                 | ✅         | ❌  | ❌  | ❌          |
 | Create Database                 | ✅         | ❌  | ❌  | ❌          |
 | Ping                            | ✅         | ❌  | ❌  | ❌          |
-| Timestamp precision             | ✅         | ❌  | ❌  | ❌          |
+| Timestamp precision             | ✅         | ✅* | ✅* | ✅*         |
 | Proxy                           | ✅         | ❌  | ❌  | ❌          |
+
+\* Client-side formatting only; configure the receiver to use the same precision.
 
 **Note:** Methods marked with ❌ throw `InfluxDBException` when used with non-HTTP transports.
 
