@@ -108,7 +108,7 @@ namespace influxdb::test
             {
                 REQUIRE(std::signbit(parsed));
             }
-            REQUIRE(parsed == value);
+            REQUIRE_THAT(parsed, WithinULP(value, 0));
             return number;
         };
 

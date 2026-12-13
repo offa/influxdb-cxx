@@ -30,10 +30,12 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 namespace influxdb::test
 {
     using Catch::Matchers::ContainsSubstring;
+    using Catch::Matchers::WithinULP;
 
     namespace
     {
@@ -317,17 +319,17 @@ namespace influxdb::test
             const auto* tinyField = findField("tiny");
             REQUIRE(tinyField != nullptr);
             REQUIRE(std::holds_alternative<double>(*tinyField));
-            CHECK(std::get<double>(*tinyField) == tiny);
+            CHECK_THAT(std::get<double>(*tinyField), WithinULP(tiny, 0));
 
             const auto* ordinaryField = findField("ordinary");
             REQUIRE(ordinaryField != nullptr);
             REQUIRE(std::holds_alternative<double>(*ordinaryField));
-            CHECK(std::get<double>(*ordinaryField) == ordinary);
+            CHECK_THAT(std::get<double>(*ordinaryField), WithinULP(ordinary, 0));
 
             const auto* largeField = findField("large");
             REQUIRE(largeField != nullptr);
             REQUIRE(std::holds_alternative<double>(*largeField));
-            CHECK(std::get<double>(*largeField) == large);
+            CHECK_THAT(std::get<double>(*largeField), WithinULP(large, 0));
         }
     }
 
