@@ -21,8 +21,8 @@
 // SOFTWARE.
 
 #include "LineProtocol.h"
+#include "NumberFormat.h"
 
-#include <iomanip>
 #include <sstream>
 
 namespace influxdb
@@ -93,7 +93,6 @@ namespace influxdb
         std::string formatFields(const Point::FieldSet& fieldsDeque)
         {
             std::stringstream convert;
-            convert << std::setprecision(Point::floatsPrecision) << std::fixed;
             bool addComma{false};
             for (const auto& field : fieldsDeque)
             {
@@ -109,7 +108,7 @@ namespace influxdb
                                [&convert](long long int v)
                                { convert << v << 'i'; },
                                [&convert](double v)
-                               { convert << v; },
+                               { convert << internal::formatDouble(v); },
                                [&convert](const std::string& v)
                                { convert << '"' << LineProtocol::EscapeStringElement(LineProtocol::ElementType::FieldValue, v) << '"'; },
                                [&convert](bool v)

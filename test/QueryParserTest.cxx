@@ -26,6 +26,7 @@
 #include <format>
 #include <limits>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 namespace influxdb::test
 {
@@ -588,7 +589,7 @@ namespace influxdb::test
         REQUIRE(result.size() == 1);
         const auto& fields = result[0].getFieldSet();
         REQUIRE(fields.size() == 1);
-        CHECK(std::get<double>(fields[0].second) == 1.5);
+        CHECK_THAT(std::get<double>(fields[0].second), Catch::Matchers::WithinULP(1.5, 0));
     }
 
     TEST_CASE("Query does not coerce numeric strings to numbers", "[QueryParserTest]")

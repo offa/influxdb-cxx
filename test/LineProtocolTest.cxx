@@ -21,7 +21,11 @@
 // SOFTWARE.
 
 #include "LineProtocol.h"
+#include <charconv>
+#include <cmath>
 #include <limits>
+#include <string>
+#include <system_error>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_all.hpp>
 
@@ -68,16 +72,56 @@ namespace influxdb::test
                                .setTimestamp(ignoreTimestamp);
 
         const auto lineProtocol = withDefaults();
-        CHECK_THAT(lineProtocol.format(point), Matches("multitype "
-                                                       "int_value=567i,"
-                                                       "longlong_value=1234567890i,"
-                                                       "double_value=123.45[0-9]*,"
-                                                       "string_value=\"abc def ghi\","
-                                                       "bool_true_field=true,"
-                                                       "bool_false_field=false,"
-                                                       "uint_field=4294967295u,"
-                                                       "ulonglong_field=18446744073709551615u"
-                                                       " 54000000"));
+        CHECK_THAT(lineProtocol.format(point), Equals("multitype "
+                                                      "int_value=567i,"
+                                                      "longlong_value=1234567890i,"
+                                                      "double_value=123.4567,"
+                                                      "string_value=\"abc def ghi\","
+                                                      "bool_true_field=true,"
+                                                      "bool_false_field=false,"
+                                                      "uint_field=4294967295u,"
+                                                      "ulonglong_field=18446744073709551615u"
+                                                      " 54000000"));
+    }
+
+    TEST_CASE("Double field values round-trip", "[LineProtocolTest]")
+    {
+        const auto lineProtocol = withDefaults();
+
+        const auto formatAndParse = [&lineProtocol](double value)
+        {
+            const auto line = lineProtocol.format(
+                Point{"p"}.addField("value", value).setTimestamp(ignoreTimestamp));
+            const std::string prefix{"p value="};
+            const std::string suffix{" 54000000"};
+
+            REQUIRE_THAT(line, StartsWith(prefix));
+            REQUIRE_THAT(line, EndsWith(suffix));
+
+            const auto number = line.substr(prefix.size(), line.size() - prefix.size() - suffix.size());
+            double parsed{};
+            const auto [ptr, ec] = std::from_chars(number.data(), number.data() + number.size(), parsed);
+            CAPTURE(value, number);
+            REQUIRE(ec == std::errc{});
+            REQUIRE(ptr == number.data() + number.size());
+            if (std::signbit(value))
+            {
+                REQUIRE(std::signbit(parsed));
+            }
+            REQUIRE_THAT(parsed, WithinULP(value, 0));
+            return number;
+        };
+
+        CHECK(formatAndParse(1e-300) != "0");
+        formatAndParse(std::numeric_limits<double>::min());
+        formatAndParse(std::numeric_limits<double>::denorm_min());
+        formatAndParse(std::numeric_limits<double>::max());
+        CHECK(formatAndParse(0.1) == "0.1");
+        CHECK(formatAndParse(3.859) == "3.859");
+        CHECK(formatAndParse(-0.0) == "-0");
+        formatAndParse(123456789.0);
+        // A line-protocol float has no 'i' suffix, so "1" remains a float.
+        CHECK(formatAndParse(1.0) == "1");
     }
 
     TEST_CASE("Measurement with multiple values", "[LineProtocolTest]")

@@ -38,8 +38,6 @@
 namespace influxdb
 {
 
-    static inline constexpr int defaultFloatsPrecision{18};
-
     /// \brief Represents a point
     class INFLUXDB_EXPORT Point
     {
@@ -76,9 +74,6 @@ namespace influxdb
         /// Get Tag Set
         using TagSet = std::deque<std::pair<std::string, std::string>>;
         const TagSet& getTagSet() const;
-
-        /// Precision for float fields
-        static inline int floatsPrecision{defaultFloatsPrecision};
 
     protected:
         /// A name
