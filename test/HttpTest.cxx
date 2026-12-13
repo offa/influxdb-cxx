@@ -228,6 +228,104 @@ namespace influxdb::test
         }
     }
 
+    TEST_CASE("Builder setters return lvalue references", "[HttpTest]")
+    {
+        auto builder = InfluxDBBuilder::http("http://localhost:8086?db=test");
+
+        static_assert(std::is_same_v<decltype(builder.setBasicAuthentication("user", "pass")), InfluxDBBuilder&>);
+        static_assert(std::is_same_v<decltype(builder.setAuthToken("token")), InfluxDBBuilder&>);
+        static_assert(std::is_same_v<decltype(builder.setProxy(Proxy{"https://proxy-server:1234"})), InfluxDBBuilder&>);
+        static_assert(std::is_same_v<decltype(builder.setTimeout(std::chrono::seconds{1})), InfluxDBBuilder&>);
+        static_assert(std::is_same_v<decltype(builder.setVerifyCertificate(false)), InfluxDBBuilder&>);
+
+        CHECK(&builder.setBasicAuthentication("user", "pass") == &builder);
+        CHECK(&builder.setAuthToken("token") == &builder);
+        CHECK(&builder.setProxy(Proxy{"https://proxy-server:1234"}) == &builder);
+        CHECK(&builder.setTimeout(std::chrono::seconds{1}) == &builder);
+        CHECK(&builder.setVerifyCertificate(false) == &builder);
+    }
+
+    TEST_CASE("Builder cannot be configured or connected after connect", "[HttpTest]")
+    {
+        auto builder = InfluxDBBuilder::http("http://localhost:8086?db=test");
+        auto db = builder.connect();
+        REQUIRE(db != nullptr);
+
+        CHECK_THROWS_AS(builder.connect(), InfluxDBException);
+        CHECK_THROWS_AS(builder.setBasicAuthentication("user", "pass"), InfluxDBException);
+        CHECK_THROWS_AS(builder.setAuthToken("token"), InfluxDBException);
+        CHECK_THROWS_AS(builder.setProxy(Proxy{"https://proxy-server:1234"}), InfluxDBException);
+        CHECK_THROWS_AS(builder.setTimeout(std::chrono::seconds{1}), InfluxDBException);
+        CHECK_THROWS_AS(builder.setVerifyCertificate(false), InfluxDBException);
+    }
+
+    TEST_CASE("Builder applies configuration on connect", "[HttpTest]")
+    {
+        resetSessionState();
+        constexpr std::chrono::seconds timeout{3};
+
+        auto db = InfluxDBBuilder::http("http://localhost:8086?db=test")
+                      .setBasicAuthentication("user", "pass")
+                      .setProxy(Proxy{"https://proxy-server:1234"})
+                      .setTimeout(timeout)
+                      .setVerifyCertificate(false)
+                      .connect();
+        REQUIRE(db != nullptr);
+
+        REQUIRE_CALL(sessionMock, SetAuth(_)).WITH(_1.GetAuthString() == std::string{"user:pass"});
+        REQUIRE_CALL(sessionMock, SetProxies(_)).WITH(_1["http"] == std::string{"https://proxy-server:1234"} && _1["https"] == std::string{"https://proxy-server:1234"});
+        REQUIRE_CALL(sessionMock, SetVerifySsl(_)).WITH(bool{_1} == false);
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
+
+        CHECK(db->ping());
+        checkTimeouts(timeout);
+    }
+
+    TEST_CASE("Builder authentication overrides URL credentials", "[HttpTest]")
+    {
+        resetSessionState();
+
+        auto db = InfluxDBBuilder::http("http://user:pass@localhost:8086?db=test")
+                      .setAuthToken("builder-token")
+                      .connect();
+        REQUIRE(db != nullptr);
+
+        REQUIRE_CALL(sessionMock, UpdateHeader(_)).WITH(_1.at("Authorization") == std::string{"Token builder-token"});
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
+
+        CHECK(db->ping());
+    }
+
+    TEST_CASE("Builder preserves HTTP default timeout", "[HttpTest]")
+    {
+        resetSessionState();
+
+        auto db = InfluxDBBuilder::http("http://localhost:8086?db=test").connect();
+        REQUIRE(db != nullptr);
+
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
+
+        CHECK(db->ping());
+        checkTimeouts(std::chrono::seconds{10});
+    }
+
+    TEST_CASE("Builder is movable but not copyable", "[HttpTest]")
+    {
+        static_assert(std::is_move_constructible_v<InfluxDBBuilder>);
+        static_assert(std::is_move_assignable_v<InfluxDBBuilder>);
+        static_assert(!std::is_copy_constructible_v<InfluxDBBuilder>);
+        static_assert(!std::is_copy_assignable_v<InfluxDBBuilder>);
+
+        auto builder = InfluxDBBuilder::http("http://localhost:8086?db=test");
+        auto moved = std::move(builder);
+
+        CHECK_THROWS_AS(builder.connect(), InfluxDBException);
+        CHECK(moved.connect() != nullptr);
+    }
+
     TEST_CASE("Factory builds credential-free URL with resolved port", "[HttpTest]")
     {
         resetSessionState();

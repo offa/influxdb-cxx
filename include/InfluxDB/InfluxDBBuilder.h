@@ -23,7 +23,6 @@
 #pragma once
 
 #include "InfluxDB/InfluxDB.h"
-#include "InfluxDB/Transport.h"
 #include "InfluxDB/Proxy.h"
 #include "InfluxDB/influxdb_export.h"
 #include <chrono>
@@ -35,19 +34,34 @@ namespace influxdb
     class INFLUXDB_EXPORT InfluxDBBuilder
     {
     public:
+        InfluxDBBuilder(InfluxDBBuilder&&) noexcept;
+        InfluxDBBuilder(const InfluxDBBuilder&) = delete;
+        ~InfluxDBBuilder();
+
+        InfluxDBBuilder& operator=(InfluxDBBuilder&&) noexcept;
+        InfluxDBBuilder& operator=(const InfluxDBBuilder&) = delete;
+
+        /// Builds the client and consumes this builder.
+        ///
+        /// After a successful call, any further call to connect() or to a
+        /// configuration setter throws InfluxDBException.
         std::unique_ptr<InfluxDB> connect();
 
-        InfluxDBBuilder&& setBasicAuthentication(const std::string& user, const std::string& pass);
-        InfluxDBBuilder&& setAuthToken(const std::string& token);
-        InfluxDBBuilder&& setProxy(const Proxy& proxy);
-        InfluxDBBuilder&& setTimeout(std::chrono::milliseconds timeout);
-        InfluxDBBuilder&& setVerifyCertificate(bool verify);
+        InfluxDBBuilder& setBasicAuthentication(const std::string& user, const std::string& pass);
+        InfluxDBBuilder& setAuthToken(const std::string& token);
+        InfluxDBBuilder& setProxy(const Proxy& proxy);
+        InfluxDBBuilder& setTimeout(std::chrono::milliseconds timeout);
+        InfluxDBBuilder& setVerifyCertificate(bool verify);
 
         static InfluxDBBuilder http(const std::string& url);
 
     private:
-        explicit InfluxDBBuilder(std::unique_ptr<Transport> impl);
+        struct Impl;
 
-        std::unique_ptr<Transport> transport;
+        explicit InfluxDBBuilder(std::unique_ptr<Impl> state);
+
+        Impl& requireImpl();
+
+        std::unique_ptr<Impl> impl;
     };
 }
