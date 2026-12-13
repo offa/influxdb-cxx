@@ -37,6 +37,18 @@ namespace influxdb::test
         CHECK(internal::withUnixSocketTransport(internal::Endpoint{}) != nullptr);
     }
 
+    TEST_CASE("UDP transport accepts time precision", "[SocketTransportTest]")
+    {
+        auto udp = internal::withUdpTransport(internal::Endpoint{});
+        CHECK_NOTHROW(udp->setTimePrecision(TimePrecision::MilliSeconds));
+    }
+
+    TEST_CASE("Unix socket transport accepts time precision", "[SocketTransportTest]")
+    {
+        auto unix = internal::withUnixSocketTransport(internal::Endpoint{});
+        CHECK_NOTHROW(unix->setTimePrecision(TimePrecision::MilliSeconds));
+    }
+
     TEST_CASE("UDP transport throws on create database", "[SocketTransportTest]")
     {
         auto udp = internal::withUdpTransport(internal::Endpoint{});

@@ -70,9 +70,9 @@ namespace influxdb
             throw InfluxDBException{"Proxy is not supported by the selected transport"};
         }
 
+        /// Sets the timestamp precision.
         virtual void setTimePrecision([[maybe_unused]] TimePrecision precision)
         {
-            throw InfluxDBException{"Time precision is not supported by the selected transport"};
         }
 
         virtual bool ping()

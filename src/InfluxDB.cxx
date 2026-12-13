@@ -135,8 +135,8 @@ namespace influxdb
 
     void InfluxDB::setTimePrecision(TimePrecision precision)
     {
-        timePrecision = precision;
         mTransport->setTimePrecision(precision);
+        timePrecision = precision;
     }
 
     bool InfluxDB::ping()
