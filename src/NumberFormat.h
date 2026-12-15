@@ -35,6 +35,24 @@
 
 namespace influxdb::internal
 {
+    namespace detail
+    {
+        template <class T, std::size_t BufferSize>
+            requires(std::integral<T> || std::floating_point<T>)
+        void appendNumber(std::string& output, T value, const char* errorMessage)
+        {
+            std::array<char, BufferSize> buffer;
+            const auto [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + BufferSize, value);
+
+            if (ec != std::errc{})
+            {
+                throw InfluxDBException{errorMessage};
+            }
+
+            output.append(buffer.data(), static_cast<std::size_t>(ptr - buffer.data()));
+        }
+    }
+
     template <std::floating_point T>
     void validateFloatingPoint(T value)
     {
@@ -47,15 +65,7 @@ namespace influxdb::internal
     template <std::floating_point T>
     void appendFloatingPointUnchecked(std::string& output, T value)
     {
-        constexpr std::size_t bufferSize{std::numeric_limits<T>::max_digits10 + 16};
-        std::array<char, bufferSize> buffer;
-        const auto [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
-        if (ec != std::errc{})
-        {
-            throw InfluxDBException{"Failed to format floating-point field value"};
-        }
-
-        output.append(buffer.data(), static_cast<std::size_t>(ptr - buffer.data()));
+        detail::appendNumber<T, std::numeric_limits<T>::max_digits10 + 16>(output, value, "Failed to format floating-point field value");
     }
 
     template <std::floating_point T>
@@ -68,15 +78,8 @@ namespace influxdb::internal
     template <std::integral T>
     void appendInteger(std::string& output, T value, char suffix = '\0')
     {
-        constexpr std::size_t bufferSize{static_cast<std::size_t>(std::numeric_limits<T>::digits10) + 4};
-        std::array<char, bufferSize> buffer;
-        const auto [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
-        if (ec != std::errc{})
-        {
-            throw InfluxDBException{"Failed to format integer value"};
-        }
+        detail::appendNumber<T, static_cast<std::size_t>(std::numeric_limits<T>::digits10) + 4>(output, value, "Failed to format integer value");
 
-        output.append(buffer.data(), static_cast<std::size_t>(ptr - buffer.data()));
         if (suffix != '\0')
         {
             output.push_back(suffix);
