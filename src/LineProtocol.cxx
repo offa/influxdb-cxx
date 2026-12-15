@@ -46,6 +46,11 @@ namespace influxdb
             return c == '"' || c == '\\';
         }
 
+        constexpr bool isLinebreak(char c) noexcept
+        {
+            return (c == '\n' || c == '\r');
+        }
+
         constexpr bool needsEscaping(LineProtocol::ElementType type, char c)
         {
             switch (type)
@@ -92,7 +97,7 @@ namespace influxdb
             void validate(std::string_view value, std::size_t index) const
             {
                 const char c = value[index];
-                if (c == '\n' || c == '\r')
+                if (isLinebreak(c))
                 {
                     throwElementError(type, "must not contain a newline");
                 }
@@ -124,8 +129,7 @@ namespace influxdb
         {
             void validate(std::string_view value, std::size_t index) const
             {
-                const char c = value[index];
-                if (c == '\n' || c == '\r')
+                if (isLinebreak(value[index]))
                 {
                     throwElementError(LineProtocol::ElementType::FieldValue, "must not contain a newline");
                 }
