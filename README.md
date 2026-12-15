@@ -168,7 +168,7 @@ The InfluxDB C++ client provides the following public methods. Availability depe
 
 \* Client-side formatting only; configure the receiver to use the same precision.
 
-**Note:** Methods marked with ❌ throw `InfluxDBException` when used with non-HTTP transports.
+**Note:** Methods marked with ❌ are not supported and throw `InfluxDBException` when used.
 
 ### Builder API
 
