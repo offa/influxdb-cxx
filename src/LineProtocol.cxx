@@ -215,11 +215,8 @@ namespace influxdb
                 }
             }
 
-            if (std::any_of(fields.begin(), fields.end(),
-                            [](const auto& field)
-                            {
-                                return field.first.empty();
-                            }))
+            if (std::ranges::any_of(fields, [](const auto& field)
+                                    { return field.first.empty(); }))
             {
                 throw InfluxDBException{"Field key must not be empty"};
             }
