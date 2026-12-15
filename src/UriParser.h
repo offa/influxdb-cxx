@@ -193,13 +193,15 @@ namespace influxdb::internal
 
         inline void validateDatabaseName(std::string_view databaseName)
         {
-            for (const char character : databaseName)
+            const auto isInvalidCharacter = [](char character)
             {
                 const auto value = static_cast<unsigned char>(character);
-                if (value < 0x20 || value == 0x7F)
-                {
-                    throw InfluxDBException{"Invalid URL: invalid database name"};
-                }
+                return value < 0x20 || value == 0x7F;
+            };
+
+            if (std::ranges::any_of(databaseName, isInvalidCharacter))
+            {
+                throw InfluxDBException{"Invalid URL: invalid database name"};
             }
         }
 
