@@ -26,6 +26,7 @@
 #include "NumberFormat.h"
 #include "Overloaded.h"
 
+#include <algorithm>
 #include <chrono>
 #include <concepts>
 #include <cstddef>
@@ -214,12 +215,13 @@ namespace influxdb
                 }
             }
 
-            for (const auto& field : fields)
+            if (std::any_of(fields.begin(), fields.end(),
+                            [](const auto& field)
+                            {
+                                return field.first.empty();
+                            }))
             {
-                if (field.first.empty())
-                {
-                    throw InfluxDBException{"Field key must not be empty"};
-                }
+                throw InfluxDBException{"Field key must not be empty"};
             }
 
             return measurement;
