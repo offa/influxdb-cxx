@@ -25,32 +25,38 @@
 #include "InfluxDB/Point.h"
 #include "InfluxDB/TimePrecision.h"
 
+#include <ranges>
 #include <string>
+#include <string_view>
 
 namespace influxdb
 {
     class LineProtocol
     {
     public:
-        // Caller must ensure that the tags string is correctly escaped
         LineProtocol(const std::string& tags, TimePrecision precision);
 
-        std::string format(const Point& point) const;
+        [[nodiscard]] std::string format(const Point& point) const;
 
-        template <class InputItr>
-        std::string format(InputItr begin, InputItr end) const
+        template <std::ranges::input_range Range>
+        [[nodiscard]] std::string format(Range&& points) const
         {
             std::string lineProtocol;
-            for (auto itr = begin; itr != end; ++itr)
+
+            bool first{true};
+            for (const auto& point : points)
             {
-                lineProtocol += this->format(*itr);
-                if (std::next(itr) != end)
+                if (!first)
                 {
-                    lineProtocol += "\n";
+                    lineProtocol.push_back('\n');
                 }
+                appendPoint(lineProtocol, point);
+                first = false;
             }
             return lineProtocol;
         }
+
+        static void validate(const Point& point);
 
         enum class ElementType
         {
@@ -61,12 +67,13 @@ namespace influxdb
             FieldValue
         };
 
-        // Escapes special characters in a string element according to the
-        // InfluxDB line protocol specification.
-        // https://docs.influxdata.com/influxdb/cloud/reference/syntax/line-protocol/#special-characters
-        static std::string EscapeStringElement(ElementType type, std::string_view stringElement);
+        [[nodiscard]] static std::string escapeStringElement(ElementType type, std::string_view stringElement);
+
+        static void appendStringElement(std::string& output, ElementType type, std::string_view stringElement);
 
     private:
+        void appendPoint(std::string& output, const Point& point) const;
+
         std::string globalTags;
         TimePrecision timePrecision;
     };

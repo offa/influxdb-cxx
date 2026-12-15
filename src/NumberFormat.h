@@ -26,6 +26,7 @@
 
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <limits>
@@ -34,10 +35,17 @@
 
 namespace influxdb::internal
 {
-    // Formats a floating-point value as the shortest decimal representation
-    // that round-trips to the same value.
     template <std::floating_point T>
-    std::string formatFloatingPoint(T value)
+    void validateFloatingPoint(T value)
+    {
+        if (!std::isfinite(value))
+        {
+            throw InfluxDBException{"Floating-point field value must be finite"};
+        }
+    }
+
+    template <std::floating_point T>
+    void appendFloatingPointUnchecked(std::string& output, T value)
     {
         constexpr std::size_t bufferSize{std::numeric_limits<T>::max_digits10 + 16};
         std::array<char, bufferSize> buffer;
@@ -47,6 +55,31 @@ namespace influxdb::internal
             throw InfluxDBException{"Failed to format floating-point field value"};
         }
 
-        return std::string(buffer.data(), ptr);
+        output.append(buffer.data(), static_cast<std::size_t>(ptr - buffer.data()));
+    }
+
+    template <std::floating_point T>
+    void appendFloatingPoint(std::string& output, T value)
+    {
+        validateFloatingPoint(value);
+        appendFloatingPointUnchecked(output, value);
+    }
+
+    template <std::integral T>
+    void appendInteger(std::string& output, T value, char suffix = '\0')
+    {
+        constexpr std::size_t bufferSize{static_cast<std::size_t>(std::numeric_limits<T>::digits10) + 4};
+        std::array<char, bufferSize> buffer;
+        const auto [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+        if (ec != std::errc{})
+        {
+            throw InfluxDBException{"Failed to format integer value"};
+        }
+
+        output.append(buffer.data(), static_cast<std::size_t>(ptr - buffer.data()));
+        if (suffix != '\0')
+        {
+            output.push_back(suffix);
+        }
     }
 }

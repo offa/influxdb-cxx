@@ -113,7 +113,7 @@ namespace influxdb::test
 
         InfluxDB db{std::make_unique<TransportAdapter>(mock)};
         db.batchOf(3);
-        db.write(Point{"x"});
+        db.write(Point{"x"}.addField("f", 1));
 
         ALLOW_CALL(*mock, send(_));
         db.flushBatch();
@@ -124,14 +124,14 @@ namespace influxdb::test
         using trompeloeil::_;
 
         auto mock = std::make_shared<TransportMock>();
-        REQUIRE_CALL(*mock, send("x 4567000000\ny 4567000000\nz 4567000000"));
+        REQUIRE_CALL(*mock, send("x f=1i 4567000000\ny f=1i 4567000000\nz f=1i 4567000000"));
 
         InfluxDB db{std::make_unique<TransportAdapter>(mock)};
         db.batchOf(3);
-        db.write(Point{"x"}.setTimestamp(ignoreTimestamp));
-        db.write({Point{"y"}.setTimestamp(ignoreTimestamp),
-                  Point{"z"}.setTimestamp(ignoreTimestamp),
-                  Point{"not-transmitted"}.setTimestamp(ignoreTimestamp)});
+        db.write(Point{"x"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+        db.write({Point{"y"}.addField("f", 1).setTimestamp(ignoreTimestamp),
+                  Point{"z"}.addField("f", 1).setTimestamp(ignoreTimestamp),
+                  Point{"not-transmitted"}.addField("f", 1).setTimestamp(ignoreTimestamp)});
 
         ALLOW_CALL(*mock, send(_));
         db.flushBatch();
@@ -145,11 +145,11 @@ namespace influxdb::test
 
         InfluxDB db{std::make_unique<TransportAdapter>(mock)};
         db.batchOf(300);
-        db.write(Point{"x"}.setTimestamp(ignoreTimestamp));
-        db.write({Point{"y"}.setTimestamp(ignoreTimestamp),
-                  Point{"z"}.setTimestamp(ignoreTimestamp)});
+        db.write(Point{"x"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+        db.write({Point{"y"}.addField("f", 1).setTimestamp(ignoreTimestamp),
+                  Point{"z"}.addField("f", 1).setTimestamp(ignoreTimestamp)});
 
-        REQUIRE_CALL(*mock, send("x 4567000000\ny 4567000000\nz 4567000000"));
+        REQUIRE_CALL(*mock, send("x f=1i 4567000000\ny f=1i 4567000000\nz f=1i 4567000000"));
         db.flushBatch();
     }
 
@@ -163,7 +163,7 @@ namespace influxdb::test
             ALLOW_CALL(*mock, send(_)).THROW(std::runtime_error{"Intentional"});
             InfluxDB db{std::make_unique<TransportAdapter>(mock)};
             db.batchOf(100);
-            db.write(Point{"x"}.setTimestamp(ignoreTimestamp));
+            db.write(Point{"x"}.addField("f", 1).setTimestamp(ignoreTimestamp));
         }
     }
 
@@ -173,8 +173,8 @@ namespace influxdb::test
         InfluxDB db{std::make_unique<TransportAdapter>(mock)};
 
         {
-            REQUIRE_CALL(*mock, send("x 4567000000"));
-            db.write(Point{"x"}.setTimestamp(ignoreTimestamp));
+            REQUIRE_CALL(*mock, send("x f=1i 4567000000"));
+            db.write(Point{"x"}.addField("f", 1).setTimestamp(ignoreTimestamp));
         }
 
         db.flushBatch();
@@ -186,7 +186,7 @@ namespace influxdb::test
         InfluxDB db{std::make_unique<TransportAdapter>(mock)};
         db.batchOf(10);
 
-        db.write(Point{"x"}.setTimestamp(ignoreTimestamp));
+        db.write(Point{"x"}.addField("f", 1).setTimestamp(ignoreTimestamp));
         CHECK(db.batchSize() == 1);
         db.clearBatch();
         CHECK(db.batchSize() == 0);
@@ -289,6 +289,111 @@ namespace influxdb::test
 
         InfluxDB db{std::make_unique<TransportAdapter>(mock)};
         CHECK(db.ping());
+    }
+
+    TEST_CASE("Global tags with empty values are omitted", "[InfluxDBTest]")
+    {
+        auto mock = std::make_shared<TransportMock>();
+        REQUIRE_CALL(*mock, send("p f=1i 4567000000"));
+
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        db.addGlobalTag("ignored", "");
+        db.addGlobalTag("", "");
+        db.write(Point{"p"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+    }
+
+    TEST_CASE("Global tag with empty key and non-empty value is rejected", "[InfluxDBTest]")
+    {
+        auto mock = std::make_shared<TransportMock>();
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        CHECK_THROWS_AS(db.addGlobalTag("", "value"), InfluxDBException);
+    }
+
+    TEST_CASE("Invalid global tag is rejected without changing existing tags", "[InfluxDBTest]")
+    {
+        auto mock = std::make_shared<TransportMock>();
+        REQUIRE_CALL(*mock, send("p,good=1,after=failure f=1i 4567000000"));
+
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        db.addGlobalTag("good", "1");
+        CHECK_THROWS_AS(db.addGlobalTag("bad\nkey", "value"), InfluxDBException);
+        CHECK_THROWS_AS(db.addGlobalTag("bad\rkey", "value"), InfluxDBException);
+        CHECK_THROWS_AS(db.addGlobalTag("bad", "value\nwith newline"), InfluxDBException);
+        CHECK_THROWS_AS(db.addGlobalTag("bad", "value\rwith carriage return"), InfluxDBException);
+        db.addGlobalTag("after", "failure");
+        db.write(Point{"p"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+    }
+
+    TEST_CASE("Global tags preserve ordinary backslashes and reject ambiguous ones", "[InfluxDBTest]")
+    {
+        auto mock = std::make_shared<TransportMock>();
+        REQUIRE_CALL(*mock, send(R"(p,safe\name=safe\value f=1i 4567000000)"));
+
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        db.addGlobalTag(R"(safe\name)", R"(safe\value)");
+        CHECK_THROWS_AS(db.addGlobalTag("trailing", R"(value\)"), InfluxDBException);
+        CHECK_THROWS_AS(db.addGlobalTag("spaced", R"(before\ space)"), InfluxDBException);
+        db.write(Point{"p"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+    }
+
+    TEST_CASE("Write rejects invalid point without transmitting", "[InfluxDBTest]")
+    {
+        using trompeloeil::_;
+
+        auto mock = std::make_shared<TransportMock>();
+        FORBID_CALL(*mock, send(_));
+
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        CHECK_THROWS_AS(db.write(Point{"p"}.addField("f", "bad\nvalue").setTimestamp(ignoreTimestamp)), InfluxDBException);
+    }
+
+    TEST_CASE("Vector write rejects an invalid later point without transmitting", "[InfluxDBTest]")
+    {
+        using trompeloeil::_;
+
+        auto mock = std::make_shared<TransportMock>();
+        FORBID_CALL(*mock, send(_));
+
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        CHECK_THROWS_AS(db.write({Point{"ok"}.addField("f", 1).setTimestamp(ignoreTimestamp),
+                                  Point{"bad"}.addField("f", "bad\nvalue").setTimestamp(ignoreTimestamp)}),
+                        InfluxDBException);
+    }
+
+    TEST_CASE("Batch rejects invalid points before adding any point", "[InfluxDBTest]")
+    {
+        using trompeloeil::_;
+
+        auto mock = std::make_shared<TransportMock>();
+        FORBID_CALL(*mock, send(_));
+
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        db.batchOf(2);
+
+        CHECK_THROWS_AS(db.write(Point{"p"}.addField("f", "bad\nvalue").setTimestamp(ignoreTimestamp)), InfluxDBException);
+        CHECK(db.batchSize() == 0);
+
+        CHECK_THROWS_AS(db.write({Point{"ok"}.addField("f", 1).setTimestamp(ignoreTimestamp),
+                                  Point{"bad"}.addField("f", "bad\rvalue").setTimestamp(ignoreTimestamp)}),
+                        InfluxDBException);
+        CHECK(db.batchSize() == 0);
+
+        db.flushBatch();
+    }
+
+    TEST_CASE("Batch accepts a valid point after a rejected point", "[InfluxDBTest]")
+    {
+        auto mock = std::make_shared<TransportMock>();
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        db.batchOf(2);
+
+        CHECK_THROWS_AS(db.write(Point{"bad"}.addField("f", "bad\nvalue").setTimestamp(ignoreTimestamp)), InfluxDBException);
+        CHECK(db.batchSize() == 0);
+
+        REQUIRE_CALL(*mock, send("ok f=1i 4567000000"));
+        db.write(Point{"ok"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+        CHECK(db.batchSize() == 1);
+        db.flushBatch();
     }
 
 }

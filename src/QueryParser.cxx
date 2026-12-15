@@ -74,6 +74,11 @@ namespace influxdb::internal
 
             for (const auto& [name, value] : itr->items())
             {
+                if (name.empty())
+                {
+                    continue;
+                }
+
                 point.addTag(name, valueToString(value));
             }
         }
@@ -90,6 +95,11 @@ namespace influxdb::internal
                 }
 
                 const std::string column = columns[i].get<std::string>();
+                if (column.empty())
+                {
+                    continue;
+                }
+
                 const nlohmann::json& value = row[i];
 
                 if (column == "time")
@@ -101,44 +111,44 @@ namespace influxdb::internal
 
                     point.setTimestamp(parseTimeStamp(value.get<std::string>()));
                 }
-                else if (value.is_null())
-                {
-                    continue;
-                }
-                else if (value.is_number_unsigned())
-                {
-                    // InfluxDB does not encode integer signedness in query JSON.
-                    // Keep ordinary integers signed and reserve the unsigned type
-                    // for values that cannot be represented as long long.
-                    const auto number = value.get<unsigned long long int>();
-                    if (number <= static_cast<unsigned long long int>(std::numeric_limits<long long int>::max()))
-                    {
-                        point.addField(column, static_cast<long long int>(number));
-                    }
-                    else
-                    {
-                        point.addField(column, number);
-                    }
-                }
-                else if (value.is_number_integer())
-                {
-                    point.addField(column, value.get<long long int>());
-                }
-                else if (value.is_number_float())
-                {
-                    point.addField(column, value.get<double>());
-                }
-                else if (value.is_boolean())
-                {
-                    point.addField(column, value.get<bool>());
-                }
-                else if (value.is_string())
-                {
-                    point.addField(column, value.get<std::string>());
-                }
                 else
                 {
-                    point.addTag(column, valueToString(value));
+                    switch (value.type())
+                    {
+                        case nlohmann::json::value_t::null:
+                            break;
+                        case nlohmann::json::value_t::number_unsigned:
+                        {
+                            // InfluxDB does not encode integer signedness in query JSON.
+                            // Store values that fit in long long as signed; use the unsigned type
+                            // only for larger nonnegative values.
+                            const auto number = value.get<unsigned long long int>();
+                            if (number <= static_cast<unsigned long long int>(std::numeric_limits<long long int>::max()))
+                            {
+                                point.addField(column, static_cast<long long int>(number));
+                            }
+                            else
+                            {
+                                point.addField(column, number);
+                            }
+                            break;
+                        }
+                        case nlohmann::json::value_t::number_integer:
+                            point.addField(column, value.get<long long int>());
+                            break;
+                        case nlohmann::json::value_t::number_float:
+                            point.addField(column, value.get<double>());
+                            break;
+                        case nlohmann::json::value_t::boolean:
+                            point.addField(column, value.get<bool>());
+                            break;
+                        case nlohmann::json::value_t::string:
+                            point.addField(column, value.get<std::string>());
+                            break;
+                        default:
+                            point.addTag(column, valueToString(value));
+                            break;
+                    }
                 }
             }
         }

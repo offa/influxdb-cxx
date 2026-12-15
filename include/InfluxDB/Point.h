@@ -45,18 +45,26 @@ namespace influxdb
         /// Constructs point based on measurement name
         explicit Point(const std::string& measurement);
 
-        /// Adds a tags
+        /// Adds a tag
+        /// Empty values are ignored.
+        /// \throws InfluxDBException if the key is empty and the value is not empty
         Point&& addTag(std::string_view key, std::string_view value);
 
-        /// Adds field
         using FieldValue = std::variant<int, long long int, std::string, double, bool, unsigned int, unsigned long long int, float>;
-        Point&& addField(std::string_view name, const FieldValue& value);
+
+        /// Adds a field
+        /// String field values may be empty.
+        /// \throws InfluxDBException if the field key is empty
+        Point&& addField(std::string_view name, FieldValue value);
 
         /// Sets custom timestamp
         Point&& setTimestamp(std::chrono::sys_time<std::chrono::nanoseconds> timestamp);
 
         /// Name getter
         std::string getName() const;
+
+        /// Name view getter
+        std::string_view getNameView() const noexcept;
 
         /// Timestamp getter
         std::chrono::sys_time<std::chrono::nanoseconds> getTimestamp() const;

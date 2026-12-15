@@ -24,7 +24,6 @@
 #include "HTTP.h"
 #include "UriParser.h"
 #include "InfluxDB/InfluxDBException.h"
-#include "InfluxDB/Transport.h"
 #include <chrono>
 #include <optional>
 #include <utility>
@@ -65,23 +64,22 @@ namespace influxdb
     std::unique_ptr<InfluxDB> InfluxDBBuilder::connect()
     {
         auto& state = requireImpl();
+        auto httpTransport = std::make_unique<transports::HTTP>(state.config);
 
-        auto http = std::make_unique<transports::HTTP>(state.config);
         if (state.proxy.has_value())
         {
-            http->setProxy(*state.proxy);
+            httpTransport->setProxy(*state.proxy);
         }
         if (state.timeout.has_value())
         {
-            http->setTimeout(*state.timeout);
+            httpTransport->setTimeout(*state.timeout);
         }
         if (state.verifyCertificate.has_value())
         {
-            http->setVerifyCertificate(*state.verifyCertificate);
+            httpTransport->setVerifyCertificate(*state.verifyCertificate);
         }
 
-        std::unique_ptr<Transport> transport = std::move(http);
-        auto db = std::make_unique<InfluxDB>(std::move(transport));
+        auto db = std::make_unique<InfluxDB>(std::move(httpTransport));
         impl.reset();
         return db;
     }
