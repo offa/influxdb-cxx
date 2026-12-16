@@ -21,12 +21,13 @@
 // SOFTWARE.
 
 #include "InfluxDB/Proxy.h"
+#include <utility>
 
 namespace influxdb
 {
     Proxy::Proxy(const std::string& proxy, Proxy::Auth auth)
         : proxy_(proxy),
-          auth_(auth)
+          auth_(std::move(auth))
     {
     }
 
