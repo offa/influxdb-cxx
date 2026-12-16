@@ -25,6 +25,7 @@
 #include "InfluxDB/Point.h"
 #include "InfluxDB/TimePrecision.h"
 
+#include <concepts>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -39,6 +40,7 @@ namespace influxdb
         [[nodiscard]] std::string format(const Point& point) const;
 
         template <std::ranges::input_range Range>
+            requires std::convertible_to<std::ranges::range_reference_t<Range>, const Point&>
         [[nodiscard]] std::string format(Range&& points) const
         {
             std::string lineProtocol;
