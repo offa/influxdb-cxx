@@ -51,6 +51,27 @@ namespace influxdb
                 output.push_back('"');
             }
         };
+
+        template <class Entries, class AppendValue>
+        std::string joinKeyValueEntries(const Entries& entries, AppendValue appendValue)
+        {
+            std::string output;
+            bool first{true};
+
+            for (const auto& [key, value] : entries)
+            {
+                if (!first)
+                {
+                    output.push_back(',');
+                }
+                output.append(key);
+                output.push_back('=');
+                appendValue(output, value);
+                first = false;
+            }
+
+            return output;
+        }
     }
 
     Point::Point(const std::string& measurement)
@@ -108,22 +129,10 @@ namespace influxdb
 
     std::string Point::getFields() const
     {
-        std::string fields;
-        bool addComma{false};
-        for (const auto& [key, value] : mFields)
-        {
-            if (addComma)
-            {
-                fields.push_back(',');
-            }
-
-            fields.append(key);
-            fields.push_back('=');
-            internal::formatFieldValue(fields, value, RawFieldValuePolicy{});
-            addComma = true;
-        }
-
-        return fields;
+        return joinKeyValueEntries(
+            mFields,
+            [](std::string& output, const Point::FieldValue& value)
+            { internal::formatFieldValue(output, value, RawFieldValuePolicy{}); });
     }
 
     const Point::FieldSet& Point::getFieldSet() const
@@ -133,20 +142,8 @@ namespace influxdb
 
     std::string Point::getTags() const
     {
-        std::string tags;
-        bool first{true};
-        for (const auto& [key, value] : mTags)
-        {
-            if (!first)
-            {
-                tags.push_back(',');
-            }
-            tags.append(key);
-            tags.push_back('=');
-            tags.append(value);
-            first = false;
-        }
-        return tags;
+        return joinKeyValueEntries(mTags, [](std::string& output, const std::string& value)
+                                   { output.append(value); });
     }
 
     const Point::TagSet& Point::getTagSet() const
