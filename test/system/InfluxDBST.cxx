@@ -507,8 +507,7 @@ namespace influxdb::test
             REQUIRE(std::holds_alternative<std::string>(field->second));
             CHECK(std::get<std::string>(field->second) == expectedFieldValue);
 
-            const auto tagsResponse = db->query(
-                std::format(R"(select * from x where type='{}' group by *)", type));
+            const auto tagsResponse = db->query(std::format(R"(select * from x where type='{}' group by *)", type));
             REQUIRE(tagsResponse.size() == 1);
             const auto& tags = tagsResponse[0].getTagSet();
             const auto tag = std::ranges::find_if(tags,
