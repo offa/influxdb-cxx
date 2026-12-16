@@ -134,15 +134,17 @@ namespace influxdb
     std::string Point::getTags() const
     {
         std::string tags;
+        bool first{true};
         for (const auto& [key, value] : mTags)
         {
-            if (!tags.empty())
+            if (!first)
             {
                 tags.push_back(',');
             }
             tags.append(key);
             tags.push_back('=');
             tags.append(value);
+            first = false;
         }
         return tags;
     }
