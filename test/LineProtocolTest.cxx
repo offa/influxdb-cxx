@@ -27,6 +27,7 @@
 #include <limits>
 #include <locale>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -47,6 +48,14 @@ namespace influxdb::test
         LineProtocol withDefaults()
         {
             return LineProtocol{{}, TimePrecision::NanoSeconds};
+        }
+
+        std::string escapeStringElement(LineProtocol::ElementType type, std::string_view element)
+        {
+            std::string output;
+            output.reserve(element.size());
+            LineProtocol::appendStringElement(output, type, element);
+            return output;
         }
 
         template <class T>
@@ -402,45 +411,45 @@ namespace influxdb::test
 
     TEST_CASE("Escapes Measurement string element", "[LineProtocolTest]")
     {
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::Measurement, "no_escape"), Equals("no_escape"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::Measurement, "escape space"), Equals(R"(escape\ space)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::Measurement, "escape,comma"), Equals(R"(escape\,comma)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::Measurement, "escape, multiple"), Equals(R"(escape\,\ multiple)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::Measurement, "no_escape"), Equals("no_escape"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::Measurement, "escape space"), Equals(R"(escape\ space)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::Measurement, "escape,comma"), Equals(R"(escape\,comma)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::Measurement, "escape, multiple"), Equals(R"(escape\,\ multiple)"));
     }
 
     TEST_CASE("Escapes Tag key string element", "[LineProtocolTest]")
     {
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagKey, "no_escape"), Equals("no_escape"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagKey, "escape,comma"), Equals(R"(escape\,comma)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagKey, "escape space"), Equals(R"(escape\ space)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagKey, "escape=equal"), Equals(R"(escape\=equal)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagKey, "escape = multiple,"), Equals(R"(escape\ \=\ multiple\,)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagKey, "no_escape"), Equals("no_escape"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagKey, "escape,comma"), Equals(R"(escape\,comma)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagKey, "escape space"), Equals(R"(escape\ space)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagKey, "escape=equal"), Equals(R"(escape\=equal)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagKey, "escape = multiple,"), Equals(R"(escape\ \=\ multiple\,)"));
     }
 
     TEST_CASE("Escapes Tag value string element", "[LineProtocolTest]")
     {
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagValue, "no_escape"), Equals("no_escape"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagValue, "escape,comma"), Equals(R"(escape\,comma)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagValue, "escape space"), Equals(R"(escape\ space)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagValue, "escape=equal"), Equals(R"(escape\=equal)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::TagValue, "escape = multiple,"), Equals(R"(escape\ \=\ multiple\,)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagValue, "no_escape"), Equals("no_escape"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagValue, "escape,comma"), Equals(R"(escape\,comma)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagValue, "escape space"), Equals(R"(escape\ space)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagValue, "escape=equal"), Equals(R"(escape\=equal)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::TagValue, "escape = multiple,"), Equals(R"(escape\ \=\ multiple\,)"));
     }
 
     TEST_CASE("Escapes Field key string element", "[LineProtocolTest]")
     {
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldKey, "no_escape"), Equals("no_escape"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldKey, "escape,comma"), Equals(R"(escape\,comma)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldKey, "escape space"), Equals(R"(escape\ space)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldKey, "escape=equal"), Equals(R"(escape\=equal)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldKey, "escape = multiple,"), Equals(R"(escape\ \=\ multiple\,)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldKey, "no_escape"), Equals("no_escape"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldKey, "escape,comma"), Equals(R"(escape\,comma)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldKey, "escape space"), Equals(R"(escape\ space)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldKey, "escape=equal"), Equals(R"(escape\=equal)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldKey, "escape = multiple,"), Equals(R"(escape\ \=\ multiple\,)"));
     }
 
     TEST_CASE("Escapes Field value string element", "[LineProtocolTest]")
     {
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldValue, "no_escape"), Equals("no_escape"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldValue, R"(escape"quote)"), Equals(R"(escape\"quote)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldValue, R"(escape\backslash)"), Equals(R"(escape\\backslash)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(LineProtocol::ElementType::FieldValue, R"(escape\"both)"), Equals(R"(escape\\\"both)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldValue, "no_escape"), Equals("no_escape"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldValue, R"(escape"quote)"), Equals(R"(escape\"quote)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldValue, R"(escape\backslash)"), Equals(R"(escape\\backslash)"));
+        CHECK_THAT(escapeStringElement(LineProtocol::ElementType::FieldValue, R"(escape\"both)"), Equals(R"(escape\\\"both)"));
     }
 
     TEST_CASE("Escapes all element types", "[LineProtocolTest]")
@@ -461,36 +470,36 @@ namespace influxdb::test
                                    LineProtocol::ElementType::FieldKey);
         CAPTURE(static_cast<int>(type));
 
-        CHECK_THAT(LineProtocol::escapeStringElement(type, R"(field_k\ey)"), Equals(R"(field_k\ey)"));
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(type, R"(trailing\)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(type, R"(double\\backslash)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(type, R"(before\,comma)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(type, R"(before\=equals)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(type, R"(before\ space)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(type, R"(a\ b)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(type, "line\nbreak"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(type, "carriage\rreturn"), InfluxDBException);
+        CHECK_THAT(escapeStringElement(type, R"(field_k\ey)"), Equals(R"(field_k\ey)"));
+        CHECK_THROWS_AS(escapeStringElement(type, R"(trailing\)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(type, R"(double\\backslash)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(type, R"(before\,comma)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(type, R"(before\=equals)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(type, R"(before\ space)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(type, R"(a\ b)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(type, "line\nbreak"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(type, "carriage\rreturn"), InfluxDBException);
     }
 
     TEST_CASE("Measurement preserves ordinary backslashes and rejects ambiguous ones", "[LineProtocolTest]")
     {
         using Type = LineProtocol::ElementType;
 
-        CHECK_THAT(LineProtocol::escapeStringElement(Type::Measurement, R"(meas\ure)"), Equals(R"(meas\ure)"));
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(Type::Measurement, R"(before\=equals)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(Type::Measurement, R"(before\,comma)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(Type::Measurement, R"(before\ space)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(Type::Measurement, R"(double\\backslash)"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(Type::Measurement, R"(trailing\)"), InfluxDBException);
+        CHECK_THAT(escapeStringElement(Type::Measurement, R"(meas\ure)"), Equals(R"(meas\ure)"));
+        CHECK_THROWS_AS(escapeStringElement(Type::Measurement, R"(before\=equals)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(Type::Measurement, R"(before\,comma)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(Type::Measurement, R"(before\ space)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(Type::Measurement, R"(double\\backslash)"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(Type::Measurement, R"(trailing\)"), InfluxDBException);
     }
 
     TEST_CASE("String field values escape backslashes and reject newlines", "[LineProtocolTest]")
     {
         using Type = LineProtocol::ElementType;
-        CHECK_THAT(LineProtocol::escapeStringElement(Type::FieldValue, R"(literal\n)"), Equals(R"(literal\\n)"));
-        CHECK_THAT(LineProtocol::escapeStringElement(Type::FieldValue, R"(\\)"), Equals(R"(\\\\)"));
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(Type::FieldValue, "line\nbreak"), InfluxDBException);
-        CHECK_THROWS_AS(LineProtocol::escapeStringElement(Type::FieldValue, "carriage\rreturn"), InfluxDBException);
+        CHECK_THAT(escapeStringElement(Type::FieldValue, R"(literal\n)"), Equals(R"(literal\\n)"));
+        CHECK_THAT(escapeStringElement(Type::FieldValue, R"(\\)"), Equals(R"(\\\\)"));
+        CHECK_THROWS_AS(escapeStringElement(Type::FieldValue, "line\nbreak"), InfluxDBException);
+        CHECK_THROWS_AS(escapeStringElement(Type::FieldValue, "carriage\rreturn"), InfluxDBException);
     }
 
     TEST_CASE("Format rejects invalid elements and points", "[LineProtocolTest]")

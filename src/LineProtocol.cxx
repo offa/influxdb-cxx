@@ -393,12 +393,4 @@ namespace influxdb
             appendNonFieldElement(output, type, element);
         }
     }
-
-    std::string LineProtocol::escapeStringElement(LineProtocol::ElementType type, std::string_view element)
-    {
-        std::string output;
-        output.reserve(element.size());
-        appendStringElement(output, type, element);
-        return output;
-    }
 }

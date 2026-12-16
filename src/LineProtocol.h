@@ -67,8 +67,6 @@ namespace influxdb
             FieldValue
         };
 
-        [[nodiscard]] static std::string escapeStringElement(ElementType type, std::string_view stringElement);
-
         static void appendStringElement(std::string& output, ElementType type, std::string_view stringElement);
 
     private:
