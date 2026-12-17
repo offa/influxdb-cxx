@@ -26,47 +26,83 @@
 ///
 
 #include "InfluxDB/Point.h"
+#include "FieldValueFormatter.h"
+#include "InfluxDB/InfluxDBException.h"
 #include "NumberFormat.h"
 #include <chrono>
-#include <sstream>
+#include <concepts>
+#include <utility>
 
 namespace influxdb
 {
     namespace
     {
-        template <class... Ts>
-        struct overloaded : Ts...
+        struct RawFieldValuePolicy
         {
-            using Ts::operator()...;
+            static void appendFloatingPoint(std::string& output, std::floating_point auto value)
+            {
+                internal::appendFloatingPointUnchecked(output, value);
+            }
+
+            static void appendString(std::string& output, const std::string& value)
+            {
+                output.push_back('"');
+                output.append(value);
+                output.push_back('"');
+            }
         };
-        template <class... Ts>
-        overloaded(Ts...) -> overloaded<Ts...>;
+
+        template <class Entries, class AppendValue>
+        std::string joinKeyValueEntries(const Entries& entries, AppendValue appendValue)
+        {
+            std::string output;
+            bool first{true};
+
+            for (const auto& [key, value] : entries)
+            {
+                if (!first)
+                {
+                    output.push_back(',');
+                }
+                output.append(key);
+                output.push_back('=');
+                appendValue(output, value);
+                first = false;
+            }
+
+            return output;
+        }
     }
 
     Point::Point(const std::string& measurement)
-        : mMeasurement(measurement), mTimestamp(std::chrono::system_clock::now()), mTags({}), mFields({})
+        : mMeasurement(measurement),
+          mTimestamp(std::chrono::system_clock::now())
     {
     }
 
-    Point&& Point::addField(std::string_view name, const Point::FieldValue& value)
+    Point&& Point::addField(std::string_view name, Point::FieldValue value)
     {
         if (name.empty())
         {
-            return std::move(*this);
+            throw InfluxDBException{"Field key must not be empty"};
         }
 
-        mFields.emplace_back(std::make_pair(name, value));
+        mFields.emplace_back(name, std::move(value));
         return std::move(*this);
     }
 
     Point&& Point::addTag(std::string_view key, std::string_view value)
     {
-        if (key.empty() || value.empty())
+        if (value.empty())
         {
             return std::move(*this);
         }
+        if (key.empty())
+        {
+            throw InfluxDBException{"Tag key must not be empty"};
+        }
 
-        mTags.emplace_back(std::make_pair(key, value));
+        mTags.emplace_back(key, value);
         return std::move(*this);
     }
 
@@ -81,6 +117,11 @@ namespace influxdb
         return mMeasurement;
     }
 
+    std::string_view Point::getNameView() const noexcept
+    {
+        return mMeasurement;
+    }
+
     std::chrono::sys_time<std::chrono::nanoseconds> Point::getTimestamp() const
     {
         return mTimestamp;
@@ -88,39 +129,10 @@ namespace influxdb
 
     std::string Point::getFields() const
     {
-        std::stringstream convert;
-        bool addComma{false};
-        for (const auto& field : mFields)
-        {
-            if (addComma)
-            {
-                convert << ',';
-            }
-
-            convert << field.first << "=";
-            std::visit(overloaded{
-                           [&convert](int v)
-                           { convert << v << 'i'; },
-                           [&convert](long long int v)
-                           { convert << v << 'i'; },
-                           [&convert](double v)
-                           { convert << internal::formatFloatingPoint(v); },
-                           [&convert](float v)
-                           { convert << internal::formatFloatingPoint(v); },
-                           [&convert](const std::string& v)
-                           { convert << '"' << v << '"'; },
-                           [&convert](bool v)
-                           { convert << (v ? "true" : "false"); },
-                           [&convert](unsigned int v)
-                           { convert << v << 'u'; },
-                           [&convert](unsigned long long int v)
-                           { convert << v << 'u'; },
-                       },
-                       field.second);
-            addComma = true;
-        }
-
-        return convert.str();
+        return joinKeyValueEntries(
+            mFields,
+            [](std::string& output, const Point::FieldValue& value)
+            { internal::formatFieldValue(output, value, RawFieldValuePolicy{}); });
     }
 
     const Point::FieldSet& Point::getFieldSet() const
@@ -130,21 +142,8 @@ namespace influxdb
 
     std::string Point::getTags() const
     {
-        if (mTags.empty())
-        {
-            return "";
-        }
-
-        std::string tags;
-        for (const auto& tag : mTags)
-        {
-            tags += ",";
-            tags += tag.first;
-            tags += "=";
-            tags += tag.second;
-        }
-
-        return tags.substr(1, tags.size());
+        return joinKeyValueEntries(mTags, [](std::string& output, const std::string& value)
+                                   { output.append(value); });
     }
 
     const Point::TagSet& Point::getTagSet() const

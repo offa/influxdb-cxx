@@ -32,6 +32,14 @@
 
 namespace influxdb
 {
+    namespace
+    {
+        template <class Points>
+        std::string formatPoints(const std::string& tags, TimePrecision precision, const Points& points)
+        {
+            return LineProtocol{tags, precision}.format(points);
+        }
+    }
 
     InfluxDB::InfluxDB(std::unique_ptr<Transport> transport)
         : mPointBatch{},
@@ -74,20 +82,35 @@ namespace influxdb
 
     std::string InfluxDB::joinLineProtocolBatch() const
     {
-        LineProtocol formatter{mGlobalTags, timePrecision};
-        return formatter.format(mPointBatch.cbegin(), mPointBatch.cend());
+        return formatPoints(mGlobalTags, timePrecision, mPointBatch);
     }
 
 
     void InfluxDB::addGlobalTag(std::string_view name, std::string_view value)
     {
-        if (!mGlobalTags.empty())
+        if (value.empty())
         {
-            mGlobalTags += ",";
+            return;
         }
-        mGlobalTags += LineProtocol::EscapeStringElement(LineProtocol::ElementType::TagKey, name);
-        mGlobalTags += "=";
-        mGlobalTags += LineProtocol::EscapeStringElement(LineProtocol::ElementType::TagValue, value);
+        if (name.empty())
+        {
+            throw InfluxDBException{"Global tag name must not be empty"};
+        }
+
+        // Copy-and-Swap for strong exception guarantee
+        std::string updated;
+        updated.reserve(mGlobalTags.size() + name.size() + value.size() + 2);
+        updated.assign(mGlobalTags);
+
+        if (!updated.empty())
+        {
+            updated.push_back(',');
+        }
+        LineProtocol::appendStringElement(updated, LineProtocol::ElementType::TagKey, name);
+        updated.push_back('=');
+        LineProtocol::appendStringElement(updated, LineProtocol::ElementType::TagValue, value);
+
+        mGlobalTags.swap(updated);
     }
 
     void InfluxDB::transmit(std::string&& point)
@@ -99,12 +122,12 @@ namespace influxdb
     {
         if (mIsBatchingActivated)
         {
+            LineProtocol::validate(point);
             addPointToBatch(std::move(point));
         }
         else
         {
-            LineProtocol formatter{mGlobalTags, timePrecision};
-            transmit(formatter.format(point));
+            transmit(formatPoints(mGlobalTags, timePrecision, point));
         }
     }
 
@@ -116,6 +139,10 @@ namespace influxdb
         }
         if (mIsBatchingActivated)
         {
+            for (const auto& point : points)
+            {
+                LineProtocol::validate(point);
+            }
             for (auto&& point : points)
             {
                 addPointToBatch(std::move(point));
@@ -123,8 +150,7 @@ namespace influxdb
         }
         else
         {
-            LineProtocol formatter{mGlobalTags, timePrecision};
-            transmit(formatter.format(points.cbegin(), points.cend()));
+            transmit(formatPoints(mGlobalTags, timePrecision, points));
         }
     }
 

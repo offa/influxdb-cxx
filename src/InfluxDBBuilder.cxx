@@ -24,7 +24,6 @@
 #include "HTTP.h"
 #include "UriParser.h"
 #include "InfluxDB/InfluxDBException.h"
-#include "InfluxDB/Transport.h"
 #include <chrono>
 #include <utility>
 

@@ -26,6 +26,7 @@
 
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <limits>
@@ -34,19 +35,54 @@
 
 namespace influxdb::internal
 {
-    // Formats a floating-point value as the shortest decimal representation
-    // that round-trips to the same value.
-    template <std::floating_point T>
-    std::string formatFloatingPoint(T value)
+    namespace detail
     {
-        constexpr std::size_t bufferSize{std::numeric_limits<T>::max_digits10 + 16};
-        std::array<char, bufferSize> buffer;
-        const auto [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
-        if (ec != std::errc{})
+        template <class T, std::size_t BufferSize>
+            requires(std::integral<T> || std::floating_point<T>)
+        void appendNumber(std::string& output, T value, const char* errorMessage)
         {
-            throw InfluxDBException{"Failed to format floating-point field value"};
-        }
+            std::array<char, BufferSize> buffer;
+            const auto [ptr, ec] = std::to_chars(buffer.data(), buffer.data() + BufferSize, value);
 
-        return std::string(buffer.data(), ptr);
+            if (ec != std::errc{})
+            {
+                throw InfluxDBException{errorMessage};
+            }
+
+            output.append(buffer.data(), static_cast<std::size_t>(ptr - buffer.data()));
+        }
+    }
+
+    template <std::floating_point T>
+    void validateFloatingPoint(T value)
+    {
+        if (!std::isfinite(value))
+        {
+            throw InfluxDBException{"Floating-point field value must be finite"};
+        }
+    }
+
+    template <std::floating_point T>
+    void appendFloatingPointUnchecked(std::string& output, T value)
+    {
+        detail::appendNumber<T, std::numeric_limits<T>::max_digits10 + 16>(output, value, "Failed to format floating-point field value");
+    }
+
+    template <std::floating_point T>
+    void appendFloatingPoint(std::string& output, T value)
+    {
+        validateFloatingPoint(value);
+        appendFloatingPointUnchecked(output, value);
+    }
+
+    template <std::integral T>
+    void appendInteger(std::string& output, T value, char suffix = '\0')
+    {
+        detail::appendNumber<T, static_cast<std::size_t>(std::numeric_limits<T>::digits10) + 4>(output, value, "Failed to format integer value");
+
+        if (suffix != '\0')
+        {
+            output.push_back(suffix);
+        }
     }
 }

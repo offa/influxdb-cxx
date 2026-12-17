@@ -290,10 +290,11 @@ namespace influxdb::test
             REQUIRE(response.size() == 1);
 
             const auto& fields = response[0].getFieldSet();
-            const auto itr = std::find_if(fields.cbegin(), fields.cend(),
-                                          [](const auto& field)
-                                          { return field.first == "big"; });
+            const auto itr = std::ranges::find_if(fields,
+                                                  [](const auto& field)
+                                                  { return field.first == "big"; });
             REQUIRE(itr != fields.cend());
+            REQUIRE(std::holds_alternative<long long int>(itr->second));
             CHECK(std::get<long long int>(itr->second) == largeInteger);
         }
 
@@ -315,9 +316,9 @@ namespace influxdb::test
             const auto& fields = response[0].getFieldSet();
             const auto findField = [&fields](std::string_view name) -> const Point::FieldValue*
             {
-                const auto itr = std::find_if(fields.cbegin(), fields.cend(),
-                                              [name](const auto& field)
-                                              { return field.first == name; });
+                const auto itr = std::ranges::find_if(fields,
+                                                      [name](const auto& field)
+                                                      { return field.first == name; });
                 return itr == fields.cend() ? nullptr : &itr->second;
             };
 
@@ -348,9 +349,9 @@ namespace influxdb::test
             REQUIRE(response.size() == 1);
 
             const auto& fields = response[0].getFieldSet();
-            const auto itr = std::find_if(fields.cbegin(), fields.cend(),
-                                          [](const auto& field)
-                                          { return field.first == "value"; });
+            const auto itr = std::ranges::find_if(fields,
+                                                  [](const auto& field)
+                                                  { return field.first == "value"; });
             REQUIRE(itr != fields.cend());
             REQUIRE(std::holds_alternative<double>(itr->second));
             CHECK_THAT(std::get<double>(itr->second), WithinULP(double{3.141592}, 0));
@@ -469,13 +470,82 @@ namespace influxdb::test
             const auto& fields{point.getFieldSet()};
             REQUIRE(fields.size() == 3);
             // Should contain the unescaped field key and value
-            CHECK(fields.end() != std::find(fields.begin(), fields.end(), Point::FieldSet::value_type{unescapedTagKey, unescapedTagValue}));
-            CHECK(fields.end() != std::find(fields.begin(), fields.end(), Point::FieldSet::value_type{"type", "escaped"}));
+            CHECK(fields.end() != std::ranges::find(fields, Point::FieldSet::value_type{unescapedTagKey, unescapedTagValue}));
+            CHECK(fields.end() != std::ranges::find(fields, Point::FieldSet::value_type{"type", "escaped"}));
             // Queried string values actually end up in the fields (see queryImpl)
-            CHECK(fields.end() != std::find(fields.begin(), fields.end(), Point::FieldSet::value_type{unescapedFieldKey, unescapedFieldValue}));
+            CHECK(fields.end() != std::ranges::find(fields, Point::FieldSet::value_type{unescapedFieldKey, unescapedFieldValue}));
 
             // String tags are put in the fields (see above)
             CHECK(point.getTagSet().size() == 0);
+        }
+
+        SECTION("Write point with backslashes")
+        {
+            const std::string type{"escaped-backslash"};
+            db.reset();
+            CHECK(countPoints(*db, "x", type) == 0);
+
+            const std::string expectedFieldKey{R"(field_k\ey)"};
+            const std::string expectedFieldValue{"value\\with \\ backslash and \"quote\""};
+            db->write(Point{"x"}
+                          .addField(expectedFieldKey, expectedFieldValue)
+                          .addTag(R"(tag_k\ey)", R"(tag_value\with\backslash)")
+                          .addTag("type", type));
+            CHECK(countPoints(*db, "x", type) == 1);
+
+            const auto response = db->query(std::format(R"(select * from x where type='{}')", type));
+            REQUIRE(response.size() == 1);
+
+            CAPTURE(expectedFieldKey);
+            const auto rawFields = response[0].getFields();
+            CAPTURE(rawFields);
+            const auto& fields = response[0].getFieldSet();
+            const auto field = std::ranges::find_if(fields,
+                                                    [&expectedFieldKey](const auto& entry)
+                                                    { return entry.first == expectedFieldKey; });
+            REQUIRE(field != fields.end());
+            REQUIRE(std::holds_alternative<std::string>(field->second));
+            CHECK(std::get<std::string>(field->second) == expectedFieldValue);
+
+            const auto tagsResponse = db->query(std::format(R"(select * from x where type='{}' group by *)", type));
+            REQUIRE(tagsResponse.size() == 1);
+            const auto& tags = tagsResponse[0].getTagSet();
+            const auto tag = std::ranges::find_if(tags,
+                                                  [](const auto& entry)
+                                                  { return entry.first == R"(tag_k\ey)"; });
+            REQUIRE(tag != tags.end());
+            CHECK(tag->second == R"(tag_value\with\backslash)");
+        }
+
+        SECTION("Write point with a measurement backslash")
+        {
+            const std::string expectedMeasurement{R"(meas\ure)"};
+            CAPTURE(expectedMeasurement);
+            db.reset();
+            db->write(Point{expectedMeasurement}
+                          .addField("f", 1)
+                          .addTag("type", "escaped-backslash-measurement"));
+
+            const auto response = db->query("show measurements");
+            const auto measurement = std::ranges::find_if(
+                response,
+                [&expectedMeasurement](const Point& point)
+                {
+                    const auto& fields = point.getFieldSet();
+                    const auto name = std::ranges::find_if(fields,
+                                                           [](const auto& entry)
+                                                           { return entry.first == "name"; });
+                    return name != fields.end() &&
+                           std::holds_alternative<std::string>(name->second) &&
+                           std::get<std::string>(name->second) == expectedMeasurement;
+                });
+            REQUIRE(measurement != response.end());
+        }
+
+        SECTION("Write point with newline is rejected")
+        {
+            CHECK_THROWS_AS(db->write(Point{"x"}.addField("value", "line\nbreak")), InfluxDBException);
+            CHECK_THROWS_AS(db->write(Point{"x"}.addField("value", "carriage\rreturn")), InfluxDBException);
         }
     }
 
@@ -488,8 +558,7 @@ namespace influxdb::test
 
     TEST_CASE("Write to unreachable host", "[InfluxDBST]")
     {
-        auto db = makeDbAt("non_existing_host", 1234, "not_existing_db",
-                           std::chrono::seconds{2});
+        auto db = makeDbAt("non_existing_host", 1234, "not_existing_db", std::chrono::seconds{2});
         CHECK_THROWS_AS(db->write(Point{"test"}.addField("value", 10)), InfluxDBException);
     }
 }

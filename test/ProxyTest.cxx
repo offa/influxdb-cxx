@@ -21,8 +21,8 @@
 // SOFTWARE.
 
 #include "InfluxDB/Proxy.h"
-#include <catch2/matchers/catch_matchers_all.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 
 namespace influxdb::test
@@ -33,7 +33,7 @@ namespace influxdb::test
     {
         const Proxy p("https://proxy-host");
         CHECK_THAT(p.getProxy(), Equals("https://proxy-host"));
-        CHECK(p.getAuthentication().has_value() == false);
+        CHECK_FALSE(p.getAuthentication().has_value());
     }
 
     TEST_CASE("Proxy with authentication", "[ProxyTest]")
@@ -42,7 +42,7 @@ namespace influxdb::test
         CHECK_THAT(p.getProxy(), Equals("https://proxy-host"));
 
         const auto auth = p.getAuthentication();
-        CHECK(auth.has_value() == true);
+        REQUIRE(auth.has_value());
         CHECK_THAT(auth->user, Equals("uname"));
         CHECK_THAT(auth->password, Equals("upw"));
     }

@@ -29,6 +29,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <deque>
 
@@ -52,10 +53,12 @@ namespace influxdb
         explicit InfluxDB(std::unique_ptr<Transport> transport);
 
         /// Writes a point
+        /// \throws InfluxDBException if the point is invalid
         /// \param point
         void write(Point&& point);
 
         /// Writes a vector of point
+        /// \throws InfluxDBException if any point is invalid
         /// \param point
         void write(std::vector<Point>&& points);
 
@@ -79,6 +82,10 @@ namespace influxdb
         void clearBatch();
 
         /// Adds a global tag
+        /// Empty values are ignored.
+        /// If an exception is thrown, the existing global tags are unchanged.
+        /// \throws InfluxDBException if the name is empty and the value is not,
+        ///         or if either contains a newline or an ambiguous backslash
         /// \param name
         /// \param value
         void addGlobalTag(std::string_view name, std::string_view value);

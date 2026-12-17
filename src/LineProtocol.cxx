@@ -21,172 +21,376 @@
 // SOFTWARE.
 
 #include "LineProtocol.h"
+#include "FieldValueFormatter.h"
+#include "InfluxDB/InfluxDBException.h"
 #include "NumberFormat.h"
+#include "Overloaded.h"
 
-#include <sstream>
+#include <algorithm>
+#include <chrono>
+#include <concepts>
+#include <cstddef>
+#include <format>
+#include <string>
+#include <string_view>
+#include <variant>
 
 namespace influxdb
 {
     namespace
     {
-        template <class... Ts>
-        struct overloaded : Ts...
+        using internal::overloaded;
+
+        constexpr bool needsFieldValueEscaping(char c) noexcept
         {
-            using Ts::operator()...;
+            return c == '"' || c == '\\';
+        }
+
+        constexpr bool isLinebreak(char c) noexcept
+        {
+            return (c == '\n' || c == '\r');
+        }
+
+        constexpr bool needsEscaping(LineProtocol::ElementType type, char c)
+        {
+            switch (type)
+            {
+                case LineProtocol::ElementType::Measurement:
+                    return c == ',' || c == ' ';
+                case LineProtocol::ElementType::TagKey:
+                case LineProtocol::ElementType::TagValue:
+                case LineProtocol::ElementType::FieldKey:
+                    return c == ',' || c == '=' || c == ' ';
+                case LineProtocol::ElementType::FieldValue:
+                    return needsFieldValueEscaping(c);
+            }
+            return false;
+        }
+
+        constexpr std::string_view elementName(LineProtocol::ElementType type)
+        {
+            switch (type)
+            {
+                case LineProtocol::ElementType::Measurement:
+                    return "measurement";
+                case LineProtocol::ElementType::TagKey:
+                    return "tag key";
+                case LineProtocol::ElementType::TagValue:
+                    return "tag value";
+                case LineProtocol::ElementType::FieldKey:
+                    return "field key";
+                case LineProtocol::ElementType::FieldValue:
+                    return "string field value";
+            }
+            return "line protocol element";
+        }
+
+        [[noreturn]] void throwElementError(LineProtocol::ElementType type, std::string_view reason)
+        {
+            throw InfluxDBException{std::format("Line protocol {} {}", elementName(type), reason)};
+        }
+
+        struct NonFieldElementPolicy
+        {
+            LineProtocol::ElementType type;
+
+            void validate(std::string_view value, std::size_t index) const
+            {
+                const char c = value[index];
+                if (isLinebreak(c))
+                {
+                    throwElementError(type, "must not contain a newline");
+                }
+                if (c == '\\')
+                {
+                    // Preserve a single backslash before a non-special character;
+                    // reject ambiguous positions because InfluxDB 1.x and 2.x
+                    // interpret runs of backslashes differently.
+                    if (index + 1 == value.size())
+                    {
+                        throwElementError(type, "must not end with a backslash");
+                    }
+
+                    const char next = value[index + 1];
+                    if (next == '\\' || next == ',' || next == '=' || next == ' ')
+                    {
+                        throwElementError(type, "must not contain an ambiguous backslash");
+                    }
+                }
+            }
+
+            [[nodiscard]] bool needsEscape(char c) const
+            {
+                return needsEscaping(type, c);
+            }
         };
-        template <class... Ts>
-        overloaded(Ts...) -> overloaded<Ts...>;
 
-        void appendIfNotEmpty(std::string& dest, const std::string& value, char separator)
+        struct StringFieldValuePolicy
         {
-            if (!value.empty())
+            void validate(std::string_view value, std::size_t index) const
             {
-                dest.append(std::string{separator}).append(value);
-            }
-        }
-
-        std::string escapeCharacters(std::string_view input, const std::string& escapedChars)
-        {
-            static const std::string escapeCharacter{"\\"};
-            std::string output;
-            output.reserve(input.size());
-
-            std::size_t searchStartPos{0};
-            // Find the first character that needs to be escaped
-            std::size_t escapedCharacterPos{input.find_first_of(escapedChars, searchStartPos)};
-            while (escapedCharacterPos != std::string::npos)
-            {
-                // Append the characters between the previous escaped character and the current one
-                output.append(input, searchStartPos, escapedCharacterPos - searchStartPos);
-                // Append the escape character and the character to be escaped
-                output.append(escapeCharacter).append(1, input[escapedCharacterPos]);
-                // Update the search start index to the character after the escaped character
-                searchStartPos = escapedCharacterPos + 1;
-                // Find the next character that needs to be escaped
-                escapedCharacterPos = input.find_first_of(escapedChars, searchStartPos);
-            }
-            // Append remaining characters after the final escaped character
-            output.append(input, searchStartPos);
-
-            return output;
-        }
-
-        std::string formatTags(const Point::TagSet& tagsDeque)
-        {
-            std::string tags;
-            bool addComma{false};
-            for (const auto& tag : tagsDeque)
-            {
-                if (addComma)
+                if (isLinebreak(value[index]))
                 {
-                    tags += ',';
+                    throwElementError(LineProtocol::ElementType::FieldValue, "must not contain a newline");
                 }
-                tags += LineProtocol::EscapeStringElement(LineProtocol::ElementType::TagKey, tag.first);
-                tags += '=';
-                tags += LineProtocol::EscapeStringElement(LineProtocol::ElementType::TagValue, tag.second);
-                addComma = true;
             }
 
-            return tags;
-        }
-
-        std::string formatFields(const Point::FieldSet& fieldsDeque)
-        {
-            std::stringstream convert;
-            bool addComma{false};
-            for (const auto& field : fieldsDeque)
+            [[nodiscard]] bool needsEscape(char c) const
             {
-                if (addComma)
-                {
-                    convert << ',';
-                }
+                return needsFieldValueEscaping(c);
+            }
+        };
 
-                convert << LineProtocol::EscapeStringElement(LineProtocol::ElementType::FieldKey, field.first) << "=";
-                std::visit(overloaded{
-                               [&convert](int v)
-                               { convert << v << 'i'; },
-                               [&convert](long long int v)
-                               { convert << v << 'i'; },
-                               [&convert](double v)
-                               { convert << internal::formatFloatingPoint(v); },
-                               [&convert](float v)
-                               { convert << internal::formatFloatingPoint(v); },
-                               [&convert](const std::string& v)
-                               { convert << '"' << LineProtocol::EscapeStringElement(LineProtocol::ElementType::FieldValue, v) << '"'; },
-                               [&convert](bool v)
-                               { convert << (v ? "true" : "false"); },
-                               [&convert](unsigned int v)
-                               { convert << v << 'u'; },
-                               [&convert](unsigned long long int v)
-                               { convert << v << 'u'; },
-                           },
-                           field.second);
-                addComma = true;
+        template <class Policy>
+        void validateElement(const Policy& policy, std::string_view value)
+        {
+            for (std::size_t i = 0; i < value.size(); ++i)
+            {
+                policy.validate(value, i);
+            }
+        }
+
+        template <class Policy>
+        void appendEscaped(std::string& output, std::string_view value, const Policy& policy)
+        {
+            const std::size_t size = value.size();
+            std::size_t chunkStart{0};
+
+            for (std::size_t i = 0; i < size; ++i)
+            {
+                const char c = value[i];
+                policy.validate(value, i);
+
+                if (policy.needsEscape(c))
+                {
+                    if (i > chunkStart)
+                    {
+                        output.append(value.data() + chunkStart, i - chunkStart);
+                    }
+                    output.push_back('\\');
+                    output.push_back(c);
+                    chunkStart = i + 1;
+                }
             }
 
-            return convert.str();
+            if (chunkStart < size)
+            {
+                output.append(value.data() + chunkStart, size - chunkStart);
+            }
         }
 
-        template <class TimeUnit>
-        std::string toPrecision(std::chrono::sys_time<std::chrono::nanoseconds> timestamp)
+        void validateNonFieldElement(LineProtocol::ElementType type, std::string_view value)
         {
-            return std::to_string(std::chrono::duration_cast<TimeUnit>(timestamp.time_since_epoch()).count());
+            validateElement(NonFieldElementPolicy{type}, value);
         }
 
-        std::string toTimestampString(TimePrecision precision, std::chrono::sys_time<std::chrono::nanoseconds> timestamp)
+        void validateStringFieldValue(std::string_view value)
+        {
+            validateElement(StringFieldValuePolicy{}, value);
+        }
+
+        std::string_view validateStructure(const Point& point)
+        {
+            const std::string_view measurement = point.getNameView();
+            if (measurement.empty())
+            {
+                throw InfluxDBException{"Measurement must not be empty"};
+            }
+            if (measurement.starts_with('#'))
+            {
+                throw InfluxDBException{"Measurement must not start with '#'"};
+            }
+
+            const auto& fields = point.getFieldSet();
+            if (fields.empty())
+            {
+                throw InfluxDBException{"Point must have at least one field"};
+            }
+
+            for (const auto& [key, value] : point.getTagSet())
+            {
+                if (value.empty())
+                {
+                    continue;
+                }
+                if (key.empty())
+                {
+                    throw InfluxDBException{"Tag key must not be empty"};
+                }
+            }
+
+            if (std::ranges::any_of(fields, [](const auto& field)
+                                    { return field.first.empty(); }))
+            {
+                throw InfluxDBException{"Field key must not be empty"};
+            }
+
+            return measurement;
+        }
+
+        void appendNonFieldElement(std::string& output, LineProtocol::ElementType type, std::string_view value)
+        {
+            appendEscaped(output, value, NonFieldElementPolicy{type});
+        }
+
+        void appendStringFieldValue(std::string& output, std::string_view value)
+        {
+            appendEscaped(output, value, StringFieldValuePolicy{});
+        }
+
+        struct EscapedFieldValuePolicy
+        {
+            static void appendFloatingPoint(std::string& output, std::floating_point auto value)
+            {
+                internal::appendFloatingPoint(output, value);
+            }
+
+            static void appendString(std::string& output, const std::string& value)
+            {
+                output.push_back('"');
+                appendStringFieldValue(output, value);
+                output.push_back('"');
+            }
+        };
+
+        void appendFieldValue(std::string& output, const Point::FieldValue& value)
+        {
+            internal::formatFieldValue(output, value, EscapedFieldValuePolicy{});
+        }
+
+        void validateFieldValue(const Point::FieldValue& value)
+        {
+            std::visit(overloaded{
+                           [](const std::floating_point auto& v)
+                           { internal::validateFloatingPoint(v); },
+                           [](const std::string& v)
+                           { validateStringFieldValue(v); },
+                           [](const auto&) {},
+                       },
+                       value);
+        }
+
+        template <class Duration>
+        void appendTimestampIn(std::string& output, std::chrono::sys_time<std::chrono::nanoseconds> timestamp)
+        {
+            internal::appendInteger(output, std::chrono::duration_cast<Duration>(timestamp.time_since_epoch()).count());
+        }
+
+        void appendTimestamp(std::string& output, TimePrecision precision, std::chrono::sys_time<std::chrono::nanoseconds> timestamp)
         {
             switch (precision)
             {
                 case TimePrecision::Hours:
-                    return toPrecision<std::chrono::hours>(timestamp);
+                    appendTimestampIn<std::chrono::hours>(output, timestamp);
+                    break;
                 case TimePrecision::Minutes:
-                    return toPrecision<std::chrono::minutes>(timestamp);
+                    appendTimestampIn<std::chrono::minutes>(output, timestamp);
+                    break;
                 case TimePrecision::Seconds:
-                    return toPrecision<std::chrono::seconds>(timestamp);
+                    appendTimestampIn<std::chrono::seconds>(output, timestamp);
+                    break;
                 case TimePrecision::MilliSeconds:
-                    return toPrecision<std::chrono::milliseconds>(timestamp);
+                    appendTimestampIn<std::chrono::milliseconds>(output, timestamp);
+                    break;
                 case TimePrecision::MicroSeconds:
-                    return toPrecision<std::chrono::microseconds>(timestamp);
+                    appendTimestampIn<std::chrono::microseconds>(output, timestamp);
+                    break;
                 case TimePrecision::NanoSeconds:
-                default:
-                    return toPrecision<std::chrono::nanoseconds>(timestamp);
+                    appendTimestampIn<std::chrono::nanoseconds>(output, timestamp);
+                    break;
             }
         }
+
     }
 
     LineProtocol::LineProtocol(const std::string& tags, TimePrecision precision)
-        : globalTags(tags), timePrecision(precision)
+        : globalTags(tags),
+          timePrecision(precision)
     {
     }
 
     std::string LineProtocol::format(const Point& point) const
     {
-        std::string line{LineProtocol::EscapeStringElement(LineProtocol::ElementType::Measurement, point.getName())};
-        appendIfNotEmpty(line, globalTags, ',');
-        appendIfNotEmpty(line, formatTags(point.getTagSet()), ',');
-        appendIfNotEmpty(line, formatFields(point.getFieldSet()), ' ');
-
-        return line.append(" ").append(toTimestampString(timePrecision, point.getTimestamp()));
+        std::string line;
+        appendPoint(line, point);
+        return line;
     }
 
-    std::string LineProtocol::EscapeStringElement(LineProtocol::ElementType type, std::string_view element)
+    void LineProtocol::validate(const Point& point)
     {
-        // https://docs.influxdata.com/influxdb/cloud/reference/syntax/line-protocol/#special-characters
-        static const std::string commaAndSpace{", "};
-        static const std::string commaEqualsAndSpace{",= "};
-        static const std::string doubleQuoteAndBackslash{R"("\)"};
+        const std::string_view measurement = validateStructure(point);
 
-        switch (type)
+        validateNonFieldElement(ElementType::Measurement, measurement);
+
+        for (const auto& [key, value] : point.getTagSet())
         {
-            case ElementType::Measurement:
-                return escapeCharacters(element, commaAndSpace);
-            case ElementType::TagKey:
-            case ElementType::TagValue:
-            case ElementType::FieldKey:
-                return escapeCharacters(element, commaEqualsAndSpace);
-            case ElementType::FieldValue:
-                return escapeCharacters(element, doubleQuoteAndBackslash);
+            if (value.empty())
+            {
+                continue;
+            }
+            validateNonFieldElement(ElementType::TagKey, key);
+            validateNonFieldElement(ElementType::TagValue, value);
         }
-        return std::string{element};
+
+        for (const auto& [key, value] : point.getFieldSet())
+        {
+            validateNonFieldElement(ElementType::FieldKey, key);
+            validateFieldValue(value);
+        }
+    }
+
+    void LineProtocol::appendPoint(std::string& output, const Point& point) const
+    {
+        const std::string_view measurement = validateStructure(point);
+
+        appendNonFieldElement(output, ElementType::Measurement, measurement);
+
+        if (!globalTags.empty())
+        {
+            output.push_back(',');
+            output.append(globalTags);
+        }
+
+        for (const auto& [key, value] : point.getTagSet())
+        {
+            if (value.empty())
+            {
+                continue;
+            }
+
+            output.push_back(',');
+            appendNonFieldElement(output, ElementType::TagKey, key);
+            output.push_back('=');
+            appendNonFieldElement(output, ElementType::TagValue, value);
+        }
+
+        output.push_back(' ');
+        bool firstField{true};
+        for (const auto& [key, value] : point.getFieldSet())
+        {
+            if (!firstField)
+            {
+                output.push_back(',');
+            }
+            appendNonFieldElement(output, ElementType::FieldKey, key);
+            output.push_back('=');
+            appendFieldValue(output, value);
+            firstField = false;
+        }
+
+        output.push_back(' ');
+        appendTimestamp(output, timePrecision, point.getTimestamp());
+    }
+
+    void LineProtocol::appendStringElement(std::string& output, LineProtocol::ElementType type, std::string_view element)
+    {
+        if (type == ElementType::FieldValue)
+        {
+            appendStringFieldValue(output, element);
+        }
+        else
+        {
+            appendNonFieldElement(output, type, element);
+        }
     }
 }

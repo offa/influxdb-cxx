@@ -21,24 +21,32 @@
 // SOFTWARE.
 
 #include "InfluxDB/Point.h"
+#include "InfluxDB/InfluxDBException.h"
 #include <charconv>
 #include <cmath>
 #include <limits>
 #include <system_error>
 #include <variant>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_all.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 namespace influxdb::test
 {
     using namespace Catch::Matchers;
 
-    TEST_CASE("Empty measurement", "[PointTest]")
+    TEST_CASE("Point with measurement and no fields or tags", "[PointTest]")
     {
         const Point point{"test"};
         CHECK_THAT(point.getName(), Equals("test"));
         CHECK_THAT(point.getFields(), Equals(""));
         CHECK_THAT(point.getTags(), Equals(""));
+    }
+
+    TEST_CASE("Point can represent a query result without a measurement name", "[PointTest]")
+    {
+        const Point point{""};
+        CHECK_THAT(point.getName(), Equals(""));
     }
 
     TEST_CASE("Measurement with value", "[PointTest]")
@@ -115,10 +123,9 @@ namespace influxdb::test
         CHECK_THAT(point.getFields(), Equals(R"(stdstring_f="aAa bBB Ccc",cstr_f="dD Ee")"));
     }
 
-    TEST_CASE("Field with empty name is not added", "[PointTest]")
+    TEST_CASE("Field with empty name is rejected", "[PointTest]")
     {
-        const auto point = Point{"test"}.addField("", "not added");
-        CHECK_THAT(point.getFields(), Equals(""));
+        CHECK_THROWS_AS(Point{"test"}.addField("", "not added"), InfluxDBException);
     }
 
     TEST_CASE("Field with empty value is added", "[PointTest]")
@@ -148,10 +155,41 @@ namespace influxdb::test
         CHECK_THAT(point.getTags(), Equals(""));
     }
 
-    TEST_CASE("Empty tag key is not added", "[PointTest]")
+    TEST_CASE("Empty tag key with value is rejected", "[PointTest]")
     {
-        const auto point = Point{"test"}.addTag("", "value");
+        CHECK_THROWS_AS(Point{"test"}.addTag("", "value"), InfluxDBException);
+    }
+
+    TEST_CASE("Empty tag key and value is omitted", "[PointTest]")
+    {
+        const auto point = Point{"test"}.addTag("", "");
         CHECK_THAT(point.getTags(), Equals(""));
+    }
+
+    TEST_CASE("Field format non-finite floating-point values", "[PointTest]")
+    {
+        const auto nanPoint = Point{"test"}.addField("double_f", std::numeric_limits<double>::quiet_NaN());
+        const std::string nanFields = nanPoint.getFields();
+
+        CHECK_THAT(nanFields, StartsWith("double_f="));
+        CHECK_THAT(nanFields, ContainsSubstring("nan"));
+
+        const auto infPoint = Point{"test"}.addField("double_f", std::numeric_limits<double>::infinity());
+        CHECK_THAT(infPoint.getFields(), Equals("double_f=inf"));
+
+        const auto negInfPoint = Point{"test"}.addField("double_f", -std::numeric_limits<double>::infinity());
+        CHECK_THAT(negInfPoint.getFields(), Equals("double_f=-inf"));
+
+        const auto floatNanPoint = Point{"test"}.addField("float_f", std::numeric_limits<float>::quiet_NaN());
+        const std::string floatNanFields = floatNanPoint.getFields();
+        CHECK_THAT(floatNanFields, StartsWith("float_f="));
+        CHECK_THAT(floatNanFields, ContainsSubstring("nan"));
+
+        const auto floatInfPoint = Point{"test"}.addField("float_f", std::numeric_limits<float>::infinity());
+        CHECK_THAT(floatInfPoint.getFields(), Equals("float_f=inf"));
+
+        const auto floatNegInfPoint = Point{"test"}.addField("float_f", -std::numeric_limits<float>::infinity());
+        CHECK_THAT(floatNegInfPoint.getFields(), Equals("float_f=-inf"));
     }
 
     TEST_CASE("Measurement with specific time stamp", "[PointTest]")
