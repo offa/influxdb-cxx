@@ -71,9 +71,7 @@ namespace influxdb::transports
         try
         {
             internal::sendDatagramSplit(message, mMaxDatagramSize, [this](std::string_view chunk)
-            {
-                mSocket.send_to(asio::buffer(chunk.data(), chunk.size()), mEndpoint);
-            });
+                                        { mSocket.send_to(asio::buffer(chunk.data(), chunk.size()), mEndpoint); });
         }
         catch (const std::system_error& e)
         {

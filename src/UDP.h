@@ -57,7 +57,7 @@ namespace influxdb::transports
         asio::ip::udp::endpoint mEndpoint;
 
         /// Maximum payload size per datagram
-        std::size_t mMaxDatagramSize;
+        std::size_t mMaxDatagramSize{0};
     };
 
 } // namespace influxdb::transports
