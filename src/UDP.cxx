@@ -26,17 +26,29 @@
 ///
 
 #include "UDP.h"
+#include "DatagramSplit.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <format>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace influxdb::transports
 {
+    namespace
+    {
+        std::size_t queryMaxDatagramSize(asio::ip::udp::socket& socket)
+        {
+            asio::socket_base::send_buffer_size sendBuffer;
+            socket.get_option(sendBuffer);
+            return internal::datagramSizeLimit(sendBuffer.value());
+        }
+    }
 
     UDP::UDP(const std::string& hostname, int port)
     try
-        : mSocket(mIoContext, asio::ip::udp::endpoint(asio::ip::udp::v4(), 0))
+        : mSocket(mIoContext, asio::ip::udp::endpoint(asio::ip::udp::v4(), 0)),
+          mMaxDatagramSize{queryMaxDatagramSize(mSocket)}
     {
         asio::ip::udp::resolver resolver(mIoContext);
         const auto results = resolver.resolve(asio::ip::udp::v4(),
@@ -58,7 +70,8 @@ namespace influxdb::transports
     {
         try
         {
-            mSocket.send_to(asio::buffer(message, message.size()), mEndpoint);
+            internal::sendDatagramSplit(message, mMaxDatagramSize, [this](std::string_view chunk)
+                                        { mSocket.send_to(asio::buffer(chunk.data(), chunk.size()), mEndpoint); });
         }
         catch (const std::system_error& e)
         {

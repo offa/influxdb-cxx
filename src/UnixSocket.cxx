@@ -26,9 +26,11 @@
 ///
 
 #include "UnixSocket.h"
+#include "DatagramSplit.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <format>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace influxdb::transports
@@ -37,9 +39,15 @@ namespace influxdb::transports
 
     UnixSocket::UnixSocket(const std::string& socketPath)
     try
-        : mSocket(mIoContext), mEndpoint(socketPath)
+        : mSocket(mIoContext),
+          mEndpoint(socketPath),
+          mMaxDatagramSize{0}
     {
         mSocket.open();
+
+        asio::socket_base::send_buffer_size sendBuffer;
+        mSocket.get_option(sendBuffer);
+        mMaxDatagramSize = internal::datagramSizeLimit(sendBuffer.value());
     }
     catch (const std::system_error& e)
     {
@@ -50,7 +58,8 @@ namespace influxdb::transports
     {
         try
         {
-            mSocket.send_to(asio::buffer(message, message.size()), mEndpoint);
+            internal::sendDatagramSplit(message, mMaxDatagramSize, [this](std::string_view chunk)
+                                        { mSocket.send_to(asio::buffer(chunk.data(), chunk.size()), mEndpoint); });
         }
         catch (const std::system_error& e)
         {
