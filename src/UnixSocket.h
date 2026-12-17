@@ -30,6 +30,7 @@
 #include "InfluxDB/Transport.h"
 
 #include <asio.hpp>
+#include <cstddef>
 #include <string>
 
 namespace influxdb::transports
@@ -53,6 +54,9 @@ namespace influxdb::transports
 
         /// Unix endpoint
         asio::local::datagram_protocol::endpoint mEndpoint;
+
+        /// Maximum payload size per datagram
+        std::size_t mMaxDatagramSize;
 #endif // defined(ASIO_HAS_LOCAL_SOCKETS) && !defined(_WIN32)
     };
 

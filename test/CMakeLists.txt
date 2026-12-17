@@ -36,6 +36,7 @@ endfunction()
 add_unittest(PointTest DEPENDS InfluxDB)
 add_unittest(LineProtocolTest DEPENDS InfluxDB InfluxDB-Internal)
 add_unittest(InfluxDBTest DEPENDS InfluxDB)
+add_unittest(DatagramSplitTest DEPENDS InfluxDB)
 add_unittest(InfluxDBFactoryTest DEPENDS InfluxDB)
 add_unittest(ProxyTest DEPENDS InfluxDB)
 add_unittest(HttpTest DEPENDS InfluxDB-Core InfluxDB-Internal InfluxDB-Transports CprMock Threads::Threads)
@@ -51,6 +52,7 @@ set(unittest_commands
     COMMAND PointTest
     COMMAND LineProtocolTest
     COMMAND InfluxDBTest
+    COMMAND DatagramSplitTest
     COMMAND InfluxDBFactoryTest
     COMMAND ProxyTest
     COMMAND HttpTest

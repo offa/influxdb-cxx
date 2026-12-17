@@ -150,6 +150,8 @@ Supported transports:
 
 Unix socket availability is platform-dependent; Unix sockets are not supported on Windows.
 
+For datagram transports (UDP and Unix sockets), writes that exceed the transport's datagram size limit are automatically split into multiple datagrams at point boundaries.
+
 ## API Overview
 
 The InfluxDB C++ client provides the following public methods. Availability depends on the underlying transport.
