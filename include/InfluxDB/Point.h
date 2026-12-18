@@ -57,10 +57,7 @@ namespace influxdb
         Point&& setTimestamp(std::chrono::sys_time<std::chrono::nanoseconds> timestamp);
 
         /// Name getter
-        std::string getName() const;
-
-        /// Name view getter
-        std::string_view getNameView() const noexcept;
+        const std::string& getName() const noexcept;
 
         /// Timestamp getter
         std::chrono::sys_time<std::chrono::nanoseconds> getTimestamp() const;

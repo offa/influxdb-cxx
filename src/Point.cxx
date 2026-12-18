@@ -108,12 +108,7 @@ namespace influxdb
         return std::move(*this);
     }
 
-    std::string Point::getName() const
-    {
-        return mMeasurement;
-    }
-
-    std::string_view Point::getNameView() const noexcept
+    const std::string& Point::getName() const noexcept
     {
         return mMeasurement;
     }
