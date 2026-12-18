@@ -27,6 +27,7 @@
 #include "InfluxDB/TimePrecision.h"
 #include <algorithm>
 #include <array>
+#include <catch2/catch_get_random_seed.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <charconv>
 #include <chrono>
@@ -38,7 +39,6 @@
 #include <memory>
 #include <numeric>
 #include <optional>
-#include <random>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -96,11 +96,7 @@ namespace influxdb::test
 
         std::string makeRunId()
         {
-            std::random_device randomDevice;
-            const std::uint64_t clockValue = std::chrono::steady_clock::now().time_since_epoch().count();
-            const auto seed = clockValue ^ (static_cast<std::uint64_t>(randomDevice()) << 32) ^ static_cast<std::uint64_t>(randomDevice());
-            std::mt19937_64 generator{seed};
-            return std::format("{:016x}", generator());
+            return std::format("{:08x}", Catch::getSeed());
         }
 
         const std::string& runId()
