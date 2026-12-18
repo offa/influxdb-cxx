@@ -28,6 +28,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cctype>
 #include <cstdint>
@@ -35,8 +36,10 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace influxdb::test
@@ -54,28 +57,56 @@ namespace influxdb::test
         std::uint16_t port{8086};
     };
 
-    inline std::optional<std::string> getEnv(const std::string& name)
+    inline std::optional<std::string> getEnv(std::string_view name)
     {
-        if (const auto value = std::getenv(name.c_str()); value != nullptr)
+        const std::string key{name};
+        if (const auto value = std::getenv(key.c_str()); value != nullptr)
         {
             return value;
         }
         return {};
     }
 
+    inline std::string getEnvOrDefault(std::string_view name, std::string_view fallback)
+    {
+        if (const auto value = getEnv(name); value && !value->empty())
+        {
+            return *value;
+        }
+        return std::string{fallback};
+    }
+
+    inline std::uint16_t parsePort(std::string_view value, std::string_view envName)
+    {
+        unsigned int port = 0;
+        const auto* const begin = value.data();
+        const auto* const end = begin + value.size();
+        const auto [ptr, ec] = std::from_chars(begin, end, port);
+
+        if (ec != std::errc{} || ptr != end || port == 0 || port > 65535)
+        {
+            throw std::runtime_error{std::format("Invalid {} value '{}'", envName, value)};
+        }
+
+        return static_cast<std::uint16_t>(port);
+    }
+
     inline std::string getConfiguredHost()
     {
-        const auto host = getEnv("INFLUXDBCXX_SYSTEMTEST_HOST");
-        if (!host || host->empty())
-        {
-            return "localhost";
-        }
-        return *host;
+        return getEnvOrDefault("INFLUXDBCXX_SYSTEMTEST_HOST", "localhost");
+    }
+
+    inline std::uint16_t getConfiguredPort()
+    {
+        return parsePort(getEnvOrDefault("INFLUXDBCXX_SYSTEMTEST_PORT", "8086"),
+                         "INFLUXDBCXX_SYSTEMTEST_PORT");
     }
 
     inline const SystemTestConfig& systemTestConfig()
     {
-        static const SystemTestConfig config{.host = getConfiguredHost()};
+        static const SystemTestConfig config{
+            .host = getConfiguredHost(),
+            .port = getConfiguredPort()};
         return config;
     }
 
