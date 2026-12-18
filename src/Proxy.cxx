@@ -32,12 +32,11 @@ namespace influxdb
     }
 
     Proxy::Proxy(const std::string& proxy)
-        : proxy_(proxy), auth_({})
+        : proxy_(proxy)
     {
     }
 
-
-    const std::string& Proxy::getProxy() const
+    const std::string& Proxy::getProxy() const noexcept
     {
         return proxy_;
     }

@@ -28,6 +28,7 @@
 #pragma once
 
 #include "InfluxDB/Transport.h"
+#include "InfluxDB/Proxy.h"
 #include "InfluxDB/TimePrecision.h"
 #include <chrono>
 #include <optional>
@@ -84,7 +85,7 @@ namespace influxdb::transports
         void setAuthToken(const std::string& token);
 
         /// Sets proxy
-        void setProxy(const Proxy& newProxy) override;
+        void setProxy(const Proxy& newProxy);
 
         void setVerifyCertificate(bool verify);
         void setTimeout(std::chrono::milliseconds newTimeout);

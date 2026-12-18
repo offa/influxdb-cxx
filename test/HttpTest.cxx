@@ -557,6 +557,7 @@ namespace influxdb::test
         http.setProxy(Proxy{"https://proxy-server:1234"});
 
         REQUIRE_CALL(sessionMock, SetProxies(_)).WITH(_1["http"] == std::string{"https://proxy-server:1234"} && _1["https"] == std::string{"https://proxy-server:1234"});
+        FORBID_CALL(sessionMock, SetProxyAuth(_));
         ALLOW_CALL(sessionMock, SetUrl(_));
         ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
 
@@ -575,6 +576,68 @@ namespace influxdb::test
         ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
 
         CHECK(http.ping());
+    }
+
+    TEST_CASE("Set unauthenticated proxy clears previous authentication", "[HttpTest]")
+    {
+        auto http = createHttp();
+        http.setProxy(Proxy{"https://auth-proxy-server:1234", Proxy::Auth{"abc", "def"}});
+        http.setProxy(Proxy{"https://proxy-server:1234"});
+
+        REQUIRE_CALL(sessionMock, SetProxies(_)).WITH(_1["http"] == std::string{"https://proxy-server:1234"} && _1["https"] == std::string{"https://proxy-server:1234"});
+        FORBID_CALL(sessionMock, SetProxyAuth(_));
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
+
+        CHECK(http.ping());
+    }
+
+    TEST_CASE("Set authenticated proxy replaces unauthenticated proxy", "[HttpTest]")
+    {
+        using namespace std::string_literals;
+        auto http = createHttp();
+        http.setProxy(Proxy{"https://proxy-server:1234"});
+        http.setProxy(Proxy{"https://auth-proxy-server:1234", Proxy::Auth{"abc", "def"}});
+
+        REQUIRE_CALL(sessionMock, SetProxies(_)).WITH(_1["http"] == std::string{"https://auth-proxy-server:1234"} && _1["https"] == std::string{"https://auth-proxy-server:1234"});
+        REQUIRE_CALL(sessionMock, SetProxyAuth(_)).WITH(_1.GetUsername("http") == "abc"s && _1.GetPassword("http") == "def"s && _1.GetUsername("https") == "abc"s && _1.GetPassword("https") == "def"s);
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
+
+        CHECK(http.ping());
+    }
+
+    TEST_CASE("Proxy authentication combines with endpoint authentication", "[HttpTest]")
+    {
+        using namespace std::string_literals;
+        auto http = createHttp();
+        http.setBasicAuthentication("endpoint-user", "endpoint-pass");
+        http.setProxy(Proxy{"https://auth-proxy-server:1234", Proxy::Auth{"proxy-user", "proxy-pass"}});
+
+        REQUIRE_CALL(sessionMock, SetAuth(_)).WITH(_1.GetAuthString() == "endpoint-user:endpoint-pass"s);
+        REQUIRE_CALL(sessionMock, SetProxies(_)).WITH(_1["http"] == std::string{"https://auth-proxy-server:1234"} && _1["https"] == std::string{"https://auth-proxy-server:1234"});
+        REQUIRE_CALL(sessionMock, SetProxyAuth(_)).WITH(_1.GetUsername("http") == "proxy-user"s && _1.GetPassword("http") == "proxy-pass"s && _1.GetUsername("https") == "proxy-user"s && _1.GetPassword("https") == "proxy-pass"s);
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
+
+        CHECK(http.ping());
+    }
+
+    TEST_CASE("Builder configures authenticated proxy for requests", "[HttpTest]")
+    {
+        using namespace std::string_literals;
+        resetSessionState();
+        auto db = InfluxDBBuilder::http("http://localhost:8086?db=test")
+                      .setProxy(Proxy{"https://proxy-server:1234", Proxy::Auth{"proxy-user", "proxy-pass"}})
+                      .connect();
+        REQUIRE(db != nullptr);
+
+        REQUIRE_CALL(sessionMock, SetProxies(_)).WITH(_1["http"] == std::string{"https://proxy-server:1234"} && _1["https"] == std::string{"https://proxy-server:1234"});
+        REQUIRE_CALL(sessionMock, SetProxyAuth(_)).WITH(_1.GetUsername("http") == "proxy-user"s && _1.GetPassword("http") == "proxy-pass"s && _1.GetUsername("https") == "proxy-user"s && _1.GetPassword("https") == "proxy-pass"s);
+        ALLOW_CALL(sessionMock, SetUrl(_));
+        ALLOW_CALL(sessionMock, Get()).RETURN(createResponse(cpr::ErrorCode::OK, cpr::status::HTTP_NO_CONTENT));
+
+        CHECK(db->ping());
     }
 
     TEST_CASE("Set certificate verification", "[HttpTest]")

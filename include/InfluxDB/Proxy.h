@@ -28,21 +28,35 @@
 
 namespace influxdb
 {
+    /// \brief Proxy configuration for transports
     class INFLUXDB_EXPORT Proxy
     {
     public:
+        /// \brief Proxy authentication credentials.
         struct Auth
         {
             std::string user;
             std::string password;
+
+            bool operator==(const Auth&) const = default;
         };
 
 
+        /// \brief Constructs an authenticated proxy configuration.
+        /// \param proxy Proxy URL
+        /// \param auth Proxy credentials
         Proxy(const std::string& proxy, Auth auth);
+
+        /// \brief Constructs an unauthenticated proxy configuration.
+        /// \param proxy Proxy URL
         explicit Proxy(const std::string& proxy);
 
-        const std::string& getProxy() const;
+        /// \brief Returns the configured proxy URL.
+        const std::string& getProxy() const noexcept;
+        /// \brief Returns the optional proxy authentication.
         std::optional<Auth> getAuthentication() const;
+
+        bool operator==(const Proxy&) const = default;
 
     private:
         std::string proxy_;

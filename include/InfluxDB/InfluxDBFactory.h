@@ -51,13 +51,6 @@ namespace influxdb
         /// \throw InfluxDBException     if unrecognised backend or missing protocol
         static std::unique_ptr<InfluxDB> Get(const std::string& url) noexcept(false);
 
-        /// InfluxDB factory
-        /// Provides InfluxDB instance with given transport and proxy
-        /// \param url   URL defining transport details
-        /// \param proxy   Proxy
-        /// \throw InfluxDBException     if unrecognised backend, missing protocol or unsupported proxy
-        static std::unique_ptr<InfluxDB> Get(const std::string& url, const Proxy& proxy);
-
     private:
         ///\return  backend based on provided URL
         static std::unique_ptr<Transport> GetTransport(const std::string& url);
