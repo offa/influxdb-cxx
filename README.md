@@ -141,12 +141,12 @@ const auto response = influxdb->execute("SHOW DATABASES");
 
 Supported transports:
 
-| Name        | Dependency | URI protocol   | Sample URI                            |
-| ----------- |:----------:|:--------------:| -------------------------------------:|
-| HTTP        |            | `http`/`https` | `http://localhost:8086?db=<db>`       |
-| TCP         | built in   | `tcp`          | `tcp://localhost:8094`                |
-| UDP         | built in   | `udp`          | `udp://localhost:8094`                |
-| Unix socket | built in   | `unix`         | `unix:///tmp/telegraf.sock`           |
+| Name        | URI protocol   | Sample URI                            |
+| ----------- |:--------------:| -------------------------------------:|
+| HTTP        | `http`/`https` | `http://localhost:8086?db=<db>`       |
+| TCP         | `tcp`          | `tcp://localhost:8094`                |
+| UDP         | `udp`          | `udp://localhost:8094`                |
+| Unix socket | `unix`         | `unix:///tmp/telegraf.sock`           |
 
 Unix socket availability is platform-dependent; Unix sockets are not supported on Windows.
 
