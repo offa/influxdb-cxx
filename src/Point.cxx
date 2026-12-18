@@ -21,10 +21,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Adam Wegrzynek <adam.wegrzynek@cern.ch>
-///
-
 #include "InfluxDB/Point.h"
 #include "FieldValueFormatter.h"
 #include "InfluxDB/InfluxDBException.h"
@@ -151,4 +147,4 @@ namespace influxdb
         return mTags;
     }
 
-} // namespace influxdb
+}

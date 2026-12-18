@@ -21,10 +21,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Adam Wegrzynek <adam.wegrzynek@cern.ch>
-///
-
 #include "UDP.h"
 #include "DatagramSplit.h"
 #include "InfluxDB/InfluxDBException.h"
@@ -79,4 +75,4 @@ namespace influxdb::transports
         }
     }
 
-} // namespace influxdb::transports
+}

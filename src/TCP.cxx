@@ -20,10 +20,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Felix Moessbauer
-///
-
 #include "TCP.h"
 #include "InfluxDB/InfluxDBException.h"
 #include <format>
@@ -85,4 +81,4 @@ namespace influxdb::transports
         }
     }
 
-} // namespace influxdb::transports
+}

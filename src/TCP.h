@@ -20,10 +20,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Felix Moessbauer
-///
-
 #pragma once
 
 #include "InfluxDB/Transport.h"
@@ -61,4 +57,4 @@ namespace influxdb::transports
         asio::ip::tcp::endpoint mEndpoint;
     };
 
-} // namespace influxdb::transports
+}

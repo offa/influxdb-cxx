@@ -281,4 +281,4 @@ namespace influxdb::transports
         internal::checkResponseError(response.text);
     }
 
-} // namespace influxdb
+}
