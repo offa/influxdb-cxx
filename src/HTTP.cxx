@@ -109,8 +109,8 @@ namespace influxdb::transports
 
             if (const auto& auth = proxy->getAuthentication(); auth.has_value())
             {
-                session.SetProxyAuth(cpr::ProxyAuthentication{{"http", cpr::EncodedAuthentication{auth->user, auth->password}},
-                                                              {"https", cpr::EncodedAuthentication{auth->user, auth->password}}});
+                const cpr::EncodedAuthentication encodedAuth{auth->user, auth->password};
+                session.SetProxyAuth(cpr::ProxyAuthentication{{"http", encodedAuth}, {"https", encodedAuth}});
             }
         }
 

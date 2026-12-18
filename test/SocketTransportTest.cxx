@@ -55,12 +55,6 @@ namespace influxdb::test
         CHECK_THROWS_AS(udp->createDatabase(), InfluxDBException);
     }
 
-    TEST_CASE("UDP transport throws on set proxy", "[SocketTransportTest]")
-    {
-        auto udp = internal::withUdpTransport(internal::Endpoint{});
-        CHECK_THROWS_AS(udp->setProxy(Proxy{"udp://should-throw"}), InfluxDBException);
-    }
-
     TEST_CASE("UDP transport throws on execute query", "[SocketTransportTest]")
     {
         auto udp = internal::withUdpTransport(internal::Endpoint{});
@@ -71,12 +65,6 @@ namespace influxdb::test
     {
         auto unix = internal::withUnixSocketTransport(internal::Endpoint{});
         CHECK_THROWS_AS(unix->createDatabase(), InfluxDBException);
-    }
-
-    TEST_CASE("Unix socket transport throws on set proxy", "[SocketTransportTest]")
-    {
-        auto unix = internal::withUnixSocketTransport(internal::Endpoint{});
-        CHECK_THROWS_AS(unix->setProxy(Proxy{"unix:///tmp/should_throw"}), InfluxDBException);
     }
 
     TEST_CASE("Unix socket transport throws on execute query", "[SocketTransportTest]")

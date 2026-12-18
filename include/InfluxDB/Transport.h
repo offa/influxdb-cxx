@@ -30,7 +30,6 @@
 #include "InfluxDB/InfluxDBException.h"
 #include "InfluxDB/TimePrecision.h"
 #include "InfluxDB/influxdb_export.h"
-#include "InfluxDB/Proxy.h"
 
 namespace influxdb
 {
@@ -62,12 +61,6 @@ namespace influxdb
         virtual void createDatabase()
         {
             throw InfluxDBException{"Creation of database is not supported by the selected transport"};
-        }
-
-        /// Sets proxy
-        virtual void setProxy([[maybe_unused]] const Proxy& proxy)
-        {
-            throw InfluxDBException{"Proxy is not supported by the selected transport"};
         }
 
         /// Sets the timestamp precision.
