@@ -435,8 +435,8 @@ namespace influxdb::test
             for (const auto& row : rows)
             {
                 REQUIRE(row.getTagSet().size() == 1);
-                CAPTURE(row.getNameView(), measurement);
-                CHECK(row.getNameView() == measurement);
+                CAPTURE(row.getName(), measurement);
+                CHECK(row.getName() == measurement);
 
                 const auto sequenceText = tagField(row, "seq");
                 REQUIRE(sequenceText.has_value());

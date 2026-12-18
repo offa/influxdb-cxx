@@ -191,7 +191,7 @@ namespace influxdb
 
         std::string_view validateStructure(const Point& point)
         {
-            const std::string_view measurement = point.getNameView();
+            const std::string_view measurement = point.getName();
             if (measurement.empty())
             {
                 throw InfluxDBException{"Measurement must not be empty"};
