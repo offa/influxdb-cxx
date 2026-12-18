@@ -27,7 +27,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <deque>
 
 #include "InfluxDB/Transport.h"
 #include "InfluxDB/Point.h"
@@ -105,7 +104,7 @@ namespace influxdb
         std::string joinLineProtocolBatch() const;
 
         /// line protocol batch to be written
-        std::deque<Point> mPointBatch;
+        std::vector<Point> mPointBatch;
 
         /// Flag stating whether point buffering is enabled
         bool mIsBatchingActivated;

@@ -201,13 +201,13 @@ namespace influxdb
                 throw InfluxDBException{"Measurement must not start with '#'"};
             }
 
-            const auto& fields = point.getFieldSet();
+            const auto& fields = point.getFields();
             if (fields.empty())
             {
                 throw InfluxDBException{"Point must have at least one field"};
             }
 
-            for (const auto& [key, value] : point.getTagSet())
+            for (const auto& [key, value] : point.getTags())
             {
                 if (value.empty())
                 {
@@ -322,7 +322,7 @@ namespace influxdb
 
         validateNonFieldElement(ElementType::Measurement, measurement);
 
-        for (const auto& [key, value] : point.getTagSet())
+        for (const auto& [key, value] : point.getTags())
         {
             if (value.empty())
             {
@@ -332,7 +332,7 @@ namespace influxdb
             validateNonFieldElement(ElementType::TagValue, value);
         }
 
-        for (const auto& [key, value] : point.getFieldSet())
+        for (const auto& [key, value] : point.getFields())
         {
             validateNonFieldElement(ElementType::FieldKey, key);
             validateFieldValue(value);
@@ -351,7 +351,7 @@ namespace influxdb
             output.append(globalTags);
         }
 
-        for (const auto& [key, value] : point.getTagSet())
+        for (const auto& [key, value] : point.getTags())
         {
             if (value.empty())
             {
@@ -366,7 +366,7 @@ namespace influxdb
 
         output.push_back(' ');
         bool firstField{true};
-        for (const auto& [key, value] : point.getFieldSet())
+        for (const auto& [key, value] : point.getFields())
         {
             if (!firstField)
             {

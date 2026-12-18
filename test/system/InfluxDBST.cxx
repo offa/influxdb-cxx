@@ -46,6 +46,15 @@ namespace influxdb::test
             return std::chrono::sys_time<std::chrono::nanoseconds>{duration};
         }
 
+        template <class T>
+        void checkField(const Point::FieldSet& fields, std::size_t index, std::string_view key, const T& expected)
+        {
+            REQUIRE(index < fields.size());
+            CHECK(fields[index].first == key);
+            REQUIRE(std::holds_alternative<T>(fields[index].second));
+            CHECK(std::get<T>(fields[index].second) == expected);
+        }
+
         std::size_t countPoints(influxdb::InfluxDB& db, const std::string& measurement, const std::string& tag)
         {
             return db.query(std::format(R"(select * from "{}" where type='{}')", measurement, tag)).size();
@@ -205,19 +214,12 @@ namespace influxdb::test
             const auto response = db->query("select * from x");
             REQUIRE(response.size() == 1);
 
-            const auto fields = response[0].getFields();
-            const auto name = response[0].getName();
-            const auto tags = response[0].getTags();
-            const std::string expectedFields{R"(type="sp",value=20i)"};
-            const std::string expectedName{"x"};
-            const std::string expectedTags{};
-            CAPTURE(fields, expectedFields);
-            CAPTURE(name, expectedName);
-            CAPTURE(tags, expectedTags);
-
-            CHECK(name == expectedName);
-            CHECK(fields == expectedFields);
-            CHECK(tags == expectedTags);
+            const auto& fields = response[0].getFields();
+            CHECK(response[0].getName() == "x");
+            REQUIRE(fields.size() == 2);
+            checkField(fields, 0, "type", std::string{"sp"});
+            checkField(fields, 1, "value", 20LL);
+            CHECK(response[0].getTags().empty());
         }
 
         SECTION("Query point with no matches")
@@ -235,10 +237,7 @@ namespace influxdb::test
             const auto response = db->query("select * from x group by type");
             REQUIRE(response.size() == 1);
 
-            const auto tags = response[0].getTags();
-            const std::string expectedTags{"type=sp"};
-            CAPTURE(tags, expectedTags);
-            CHECK(tags == expectedTags);
+            CHECK(response[0].getTags() == Point::TagSet{{"type", "sp"}});
         }
 
         SECTION("Query point throws on invalid query")
@@ -257,27 +256,24 @@ namespace influxdb::test
             const auto response = db->query(R"(select * from x where type='mpc')");
             REQUIRE(response.size() == 3);
 
-            const auto fields0 = response[0].getFields();
-            const auto fields1 = response[1].getFields();
-            const auto fields2 = response[2].getFields();
-            const auto name0 = response[0].getName();
-            const auto name1 = response[1].getName();
-            const auto name2 = response[2].getName();
-            const std::string expectedFields0{R"(n=0i,type="mpc")"};
-            const std::string expectedFields1{R"(n=1i,type="mpc")"};
-            const std::string expectedFields2{R"(n=2i,type="mpc")"};
-            const std::string expectedName{"x"};
-            CAPTURE(fields0, expectedFields0);
-            CAPTURE(fields1, expectedFields1);
-            CAPTURE(fields2, expectedFields2);
-            CAPTURE(name0, name1, name2, expectedName);
+            for (const auto& point : response)
+            {
+                CHECK(point.getName() == "x");
+                CHECK(point.getTags().empty());
+            }
 
-            CHECK(name0 == expectedName);
-            CHECK(fields0 == expectedFields0);
-            CHECK(name1 == expectedName);
-            CHECK(fields1 == expectedFields1);
-            CHECK(name2 == expectedName);
-            CHECK(fields2 == expectedFields2);
+            const auto& fields0 = response[0].getFields();
+            const auto& fields1 = response[1].getFields();
+            const auto& fields2 = response[2].getFields();
+            REQUIRE(fields0.size() == 2);
+            REQUIRE(fields1.size() == 2);
+            REQUIRE(fields2.size() == 2);
+            checkField(fields0, 0, "n", 0LL);
+            checkField(fields0, 1, "type", std::string{"mpc"});
+            checkField(fields1, 0, "n", 1LL);
+            checkField(fields1, 1, "type", std::string{"mpc"});
+            checkField(fields2, 0, "n", 2LL);
+            checkField(fields2, 1, "type", std::string{"mpc"});
         }
 
         SECTION("Query preserves large integer field values")
@@ -289,7 +285,7 @@ namespace influxdb::test
             const auto response = db->query(R"(select * from big_int where type='bigint')");
             REQUIRE(response.size() == 1);
 
-            const auto& fields = response[0].getFieldSet();
+            const auto& fields = response[0].getFields();
             const auto itr = std::ranges::find_if(fields,
                                                   [](const auto& field)
                                                   { return field.first == "big"; });
@@ -313,7 +309,7 @@ namespace influxdb::test
             const auto response = db->query(R"(select * from doubles where type='double')");
             REQUIRE(response.size() == 1);
 
-            const auto& fields = response[0].getFieldSet();
+            const auto& fields = response[0].getFields();
             const auto findField = [&fields](std::string_view name) -> const Point::FieldValue*
             {
                 const auto itr = std::ranges::find_if(fields,
@@ -348,7 +344,7 @@ namespace influxdb::test
             const auto response = db->query(R"(select * from floats where type='float' and value=3.141592)");
             REQUIRE(response.size() == 1);
 
-            const auto& fields = response[0].getFieldSet();
+            const auto& fields = response[0].getFields();
             const auto itr = std::ranges::find_if(fields,
                                                   [](const auto& field)
                                                   { return field.first == "value"; });
@@ -467,7 +463,7 @@ namespace influxdb::test
             CHECK(point.getName() == unescapedMeasurementName);
 
             // Fields
-            const auto& fields{point.getFieldSet()};
+            const auto& fields{point.getFields()};
             REQUIRE(fields.size() == 3);
             // Should contain the unescaped field key and value
             CHECK(fields.end() != std::ranges::find(fields, Point::FieldSet::value_type{unescapedTagKey, unescapedTagValue}));
@@ -476,7 +472,7 @@ namespace influxdb::test
             CHECK(fields.end() != std::ranges::find(fields, Point::FieldSet::value_type{unescapedFieldKey, unescapedFieldValue}));
 
             // String tags are put in the fields (see above)
-            CHECK(point.getTagSet().size() == 0);
+            CHECK(point.getTags().size() == 0);
         }
 
         SECTION("Write point with backslashes")
@@ -497,9 +493,7 @@ namespace influxdb::test
             REQUIRE(response.size() == 1);
 
             CAPTURE(expectedFieldKey);
-            const auto rawFields = response[0].getFields();
-            CAPTURE(rawFields);
-            const auto& fields = response[0].getFieldSet();
+            const auto& fields = response[0].getFields();
             const auto field = std::ranges::find_if(fields,
                                                     [&expectedFieldKey](const auto& entry)
                                                     { return entry.first == expectedFieldKey; });
@@ -509,7 +503,7 @@ namespace influxdb::test
 
             const auto tagsResponse = db->query(std::format(R"(select * from x where type='{}' group by *)", type));
             REQUIRE(tagsResponse.size() == 1);
-            const auto& tags = tagsResponse[0].getTagSet();
+            const auto& tags = tagsResponse[0].getTags();
             const auto tag = std::ranges::find_if(tags,
                                                   [](const auto& entry)
                                                   { return entry.first == R"(tag_k\ey)"; });
@@ -531,7 +525,7 @@ namespace influxdb::test
                 response,
                 [&expectedMeasurement](const Point& point)
                 {
-                    const auto& fields = point.getFieldSet();
+                    const auto& fields = point.getFields();
                     const auto name = std::ranges::find_if(fields,
                                                            [](const auto& entry)
                                                            { return entry.first == "name"; });
