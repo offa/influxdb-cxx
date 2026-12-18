@@ -22,54 +22,12 @@
 // SOFTWARE.
 
 #include "InfluxDB/Point.h"
-#include "FieldValueFormatter.h"
 #include "InfluxDB/InfluxDBException.h"
-#include "NumberFormat.h"
 #include <chrono>
-#include <concepts>
 #include <utility>
 
 namespace influxdb
 {
-    namespace
-    {
-        struct RawFieldValuePolicy
-        {
-            static void appendFloatingPoint(std::string& output, std::floating_point auto value)
-            {
-                internal::appendFloatingPointUnchecked(output, value);
-            }
-
-            static void appendString(std::string& output, const std::string& value)
-            {
-                output.push_back('"');
-                output.append(value);
-                output.push_back('"');
-            }
-        };
-
-        template <class Entries, class AppendValue>
-        std::string joinKeyValueEntries(const Entries& entries, AppendValue appendValue)
-        {
-            std::string output;
-            bool first{true};
-
-            for (const auto& [key, value] : entries)
-            {
-                if (!first)
-                {
-                    output.push_back(',');
-                }
-                output.append(key);
-                output.push_back('=');
-                appendValue(output, value);
-                first = false;
-            }
-
-            return output;
-        }
-    }
-
     Point::Point(const std::string& measurement)
         : mMeasurement(measurement),
           mTimestamp(std::chrono::system_clock::now())
@@ -118,26 +76,12 @@ namespace influxdb
         return mTimestamp;
     }
 
-    std::string Point::getFields() const
-    {
-        return joinKeyValueEntries(
-            mFields,
-            [](std::string& output, const Point::FieldValue& value)
-            { internal::formatFieldValue(output, value, RawFieldValuePolicy{}); });
-    }
-
-    const Point::FieldSet& Point::getFieldSet() const
+    const Point::FieldSet& Point::getFields() const
     {
         return mFields;
     }
 
-    std::string Point::getTags() const
-    {
-        return joinKeyValueEntries(mTags, [](std::string& output, const std::string& value)
-                                   { output.append(value); });
-    }
-
-    const Point::TagSet& Point::getTagSet() const
+    const Point::TagSet& Point::getTags() const
     {
         return mTags;
     }

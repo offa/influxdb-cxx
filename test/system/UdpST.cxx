@@ -363,7 +363,7 @@ namespace influxdb::test
 
         std::optional<std::string> tagField(const Point& point, std::string_view name)
         {
-            const auto& tags = point.getTagSet();
+            const auto& tags = point.getTags();
             const auto found = findEntry(tags, name);
             if (found == tags.end())
             {
@@ -374,7 +374,7 @@ namespace influxdb::test
 
         const Point::FieldValue* findField(const Point& point, std::string_view name)
         {
-            const auto& fields = point.getFieldSet();
+            const auto& fields = point.getFields();
             const auto found = findEntry(fields, name);
             if (found == fields.end())
             {
@@ -434,7 +434,7 @@ namespace influxdb::test
             std::map<std::size_t, const Point*> rowsBySequence;
             for (const auto& row : rows)
             {
-                REQUIRE(row.getTagSet().size() == 1);
+                REQUIRE(row.getTags().size() == 1);
                 CAPTURE(row.getName(), measurement);
                 CHECK(row.getName() == measurement);
 
@@ -461,8 +461,8 @@ namespace influxdb::test
                 const auto& row = *found->second;
 
                 const auto expectedFieldCount = wanted.payloadSize > 0 ? std::size_t{2} : std::size_t{1};
-                CAPTURE(row.getFieldSet().size(), expectedFieldCount);
-                CHECK(row.getFieldSet().size() == expectedFieldCount);
+                CAPTURE(row.getFields().size(), expectedFieldCount);
+                CHECK(row.getFields().size() == expectedFieldCount);
 
                 CAPTURE(fieldTypeName(row, "value"));
                 const auto value = integerField(row, "value");

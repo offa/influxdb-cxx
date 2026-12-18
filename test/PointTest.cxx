@@ -22,37 +22,48 @@
 
 #include "InfluxDB/Point.h"
 #include "InfluxDB/InfluxDBException.h"
-#include <charconv>
+#include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <limits>
-#include <system_error>
+#include <string>
+#include <string_view>
 #include <variant>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
-#include <catch2/matchers/catch_matchers_string.hpp>
 
 namespace influxdb::test
 {
-    using namespace Catch::Matchers;
+    namespace
+    {
+        template <class T>
+        void checkExactField(const Point::FieldSet& fields, std::size_t index, std::string_view key, const T& expected)
+        {
+            REQUIRE(index < fields.size());
+            CHECK(fields[index].first == key);
+            REQUIRE(std::holds_alternative<T>(fields[index].second));
+            CHECK(std::get<T>(fields[index].second) == expected);
+        }
+    }
 
     TEST_CASE("Point with measurement and no fields or tags", "[PointTest]")
     {
         const Point point{"test"};
-        CHECK_THAT(point.getName(), Equals("test"));
-        CHECK_THAT(point.getFields(), Equals(""));
-        CHECK_THAT(point.getTags(), Equals(""));
+        CHECK(point.getName() == "test");
+        CHECK(point.getFields().empty());
+        CHECK(point.getTags().empty());
     }
 
     TEST_CASE("Point can represent a query result without a measurement name", "[PointTest]")
     {
         const Point point{""};
-        CHECK_THAT(point.getName(), Equals(""));
+        CHECK(point.getName() == "");
     }
 
     TEST_CASE("Measurement with value", "[PointTest]")
     {
         const auto point = Point{"test"}.addField("field_name", "field_value");
-        CHECK_THAT(point.getFields(), Equals(R"(field_name="field_value")"));
+        checkExactField(point.getFields(), 0, "field_name", std::string{"field_value"});
     }
 
     TEST_CASE("Measurement with values of different types", "[PointTest]")
@@ -67,14 +78,18 @@ namespace influxdb::test
                                .addField("uint_field", std::numeric_limits<unsigned int>::max())
                                .addField("ulonglong_field", std::numeric_limits<unsigned long long int>::max());
 
-        CHECK_THAT(point.getFields(), Equals("int_field=3i,"
-                                             "longlong_field=1234i,"
-                                             "string_field=\"string value\","
-                                             "double_field=3.859,"
-                                             "bool_true_field=true,"
-                                             "bool_false_field=false,"
-                                             "uint_field=4294967295u,"
-                                             "ulonglong_field=18446744073709551615u"));
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 8);
+        checkExactField(fields, 0, "int_field", 3);
+        checkExactField(fields, 1, "longlong_field", 1234LL);
+        checkExactField(fields, 2, "string_field", std::string{"string value"});
+        REQUIRE(fields[3].first == "double_field");
+        REQUIRE(std::holds_alternative<double>(fields[3].second));
+        CHECK_THAT(std::get<double>(fields[3].second), Catch::Matchers::WithinULP(double{3.859}, 0));
+        checkExactField(fields, 4, "bool_true_field", true);
+        checkExactField(fields, 5, "bool_false_field", false);
+        checkExactField(fields, 6, "uint_field", std::numeric_limits<unsigned int>::max());
+        checkExactField(fields, 7, "ulonglong_field", std::numeric_limits<unsigned long long int>::max());
     }
 
     TEST_CASE("Measurement of signed int type", "[PointTest]")
@@ -83,7 +98,12 @@ namespace influxdb::test
                                .addField("int_f", static_cast<int>(-123))
                                .addField("int0_f", static_cast<int>(0))
                                .addField("longlongint_f", static_cast<long long int>(-1234567890LL));
-        CHECK_THAT(point.getFields(), Equals(R"(int_f=-123i,int0_f=0i,longlongint_f=-1234567890i)"));
+
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 3);
+        checkExactField(fields, 0, "int_f", -123);
+        checkExactField(fields, 1, "int0_f", 0);
+        checkExactField(fields, 2, "longlongint_f", -1234567890LL);
     }
 
     TEST_CASE("Measurement of unsigned int type", "[PointTest]")
@@ -91,28 +111,39 @@ namespace influxdb::test
         const auto point = Point{"test"}
                                .addField("uint_f", static_cast<unsigned int>(321))
                                .addField("ulonglongint_f", static_cast<unsigned long long int>(1234567890LL));
-        CHECK_THAT(point.getFields(), Equals(R"(uint_f=321u,ulonglongint_f=1234567890u)"));
+
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 2);
+        checkExactField(fields, 0, "uint_f", static_cast<unsigned int>(321));
+        checkExactField(fields, 1, "ulonglongint_f", static_cast<unsigned long long int>(1234567890LL));
     }
 
     TEST_CASE("Measurement of double type", "[PointTest]")
     {
         const auto point = Point{"test"}
                                .addField("double_f", double{-456.78934345});
-        CHECK_THAT(point.getFields(), Equals(R"(double_f=-456.78934345)"));
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 1);
+        CHECK(fields[0].first == "double_f");
+        REQUIRE(std::holds_alternative<double>(fields[0].second));
+        CHECK_THAT(std::get<double>(fields[0].second), Catch::Matchers::WithinULP(double{-456.78934345}, 0));
     }
 
     TEST_CASE("Measurement of float type", "[PointTest]")
     {
         const auto point = Point{"test"}.addField("float_f", 3.141592f);
-        REQUIRE(std::holds_alternative<float>(point.getFieldSet().front().second));
-        CHECK_THAT(point.getFields(), Equals(R"(float_f=3.141592)"));
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 1);
+        CHECK(fields[0].first == "float_f");
+        REQUIRE(std::holds_alternative<float>(fields[0].second));
+        CHECK_THAT(std::get<float>(fields[0].second), Catch::Matchers::WithinULP(3.141592f, 0));
     }
 
     TEST_CASE("Measurement of bool type", "[PointTest]")
     {
         const auto point = Point{"test"}
                                .addField("bool_f", true);
-        CHECK_THAT(point.getFields(), Equals(R"(bool_f=true)"));
+        checkExactField(point.getFields(), 0, "bool_f", true);
     }
 
     TEST_CASE("Measurement of string type", "[PointTest]")
@@ -120,7 +151,11 @@ namespace influxdb::test
         const auto point = Point{"test"}
                                .addField("stdstring_f", std::string{"aAa bBB Ccc"})
                                .addField("cstr_f", "dD Ee");
-        CHECK_THAT(point.getFields(), Equals(R"(stdstring_f="aAa bBB Ccc",cstr_f="dD Ee")"));
+
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 2);
+        checkExactField(fields, 0, "stdstring_f", std::string{"aAa bBB Ccc"});
+        checkExactField(fields, 1, "cstr_f", std::string{"dD Ee"});
     }
 
     TEST_CASE("Field with empty name is rejected", "[PointTest]")
@@ -131,13 +166,13 @@ namespace influxdb::test
     TEST_CASE("Field with empty value is added", "[PointTest]")
     {
         const auto point = Point{"test"}.addField("added", "");
-        CHECK_THAT(point.getFields(), Equals("added=\"\""));
+        checkExactField(point.getFields(), 0, "added", std::string{});
     }
 
     TEST_CASE("Measurement with tag", "[PointTest]")
     {
         const auto point = Point{"test"}.addTag("tag_name", "tag_value");
-        CHECK_THAT(point.getTags(), Equals("tag_name=tag_value"));
+        CHECK(point.getTags() == Point::TagSet{{"tag_name", "tag_value"}});
     }
 
     TEST_CASE("Measurement with multiple tags", "[PointTest]")
@@ -146,13 +181,15 @@ namespace influxdb::test
                                .addTag("tag_0", "value_0")
                                .addTag("tag_1", "value_1")
                                .addTag("tag_2", "value_2");
-        CHECK_THAT(point.getTags(), Equals("tag_0=value_0,tag_1=value_1,tag_2=value_2"));
+        CHECK(point.getTags() == Point::TagSet{{"tag_0", "value_0"},
+                                               {"tag_1", "value_1"},
+                                               {"tag_2", "value_2"}});
     }
 
     TEST_CASE("Empty tag value is not added", "[PointTest]")
     {
         const auto point = Point{"test"}.addTag("tag", "");
-        CHECK_THAT(point.getTags(), Equals(""));
+        CHECK(point.getTags().empty());
     }
 
     TEST_CASE("Empty tag key with value is rejected", "[PointTest]")
@@ -163,33 +200,55 @@ namespace influxdb::test
     TEST_CASE("Empty tag key and value is omitted", "[PointTest]")
     {
         const auto point = Point{"test"}.addTag("", "");
-        CHECK_THAT(point.getTags(), Equals(""));
+        CHECK(point.getTags().empty());
     }
 
-    TEST_CASE("Field format non-finite floating-point values", "[PointTest]")
+    TEST_CASE("Field stores non-finite floating-point values", "[PointTest]")
     {
-        const auto nanPoint = Point{"test"}.addField("double_f", std::numeric_limits<double>::quiet_NaN());
-        const std::string nanFields = nanPoint.getFields();
+        const auto checkDouble = [](double value)
+        {
+            const auto point = Point{"test"}.addField("double_f", value);
+            const auto& fields = point.getFields();
+            REQUIRE(fields.size() == 1);
+            CHECK(fields.front().first == "double_f");
+            REQUIRE(std::holds_alternative<double>(fields.front().second));
+            const auto actual = std::get<double>(fields.front().second);
+            if (std::isnan(value))
+            {
+                CHECK(std::isnan(actual));
+            }
+            else
+            {
+                CHECK(std::isinf(actual));
+                CHECK(std::signbit(actual) == std::signbit(value));
+            }
+        };
 
-        CHECK_THAT(nanFields, StartsWith("double_f="));
-        CHECK_THAT(nanFields, ContainsSubstring("nan"));
+        const auto checkFloat = [](float value)
+        {
+            const auto point = Point{"test"}.addField("float_f", value);
+            const auto& fields = point.getFields();
+            REQUIRE(fields.size() == 1);
+            CHECK(fields.front().first == "float_f");
+            REQUIRE(std::holds_alternative<float>(fields.front().second));
+            const auto actual = std::get<float>(fields.front().second);
+            if (std::isnan(value))
+            {
+                CHECK(std::isnan(actual));
+            }
+            else
+            {
+                CHECK(std::isinf(actual));
+                CHECK(std::signbit(actual) == std::signbit(value));
+            }
+        };
 
-        const auto infPoint = Point{"test"}.addField("double_f", std::numeric_limits<double>::infinity());
-        CHECK_THAT(infPoint.getFields(), Equals("double_f=inf"));
-
-        const auto negInfPoint = Point{"test"}.addField("double_f", -std::numeric_limits<double>::infinity());
-        CHECK_THAT(negInfPoint.getFields(), Equals("double_f=-inf"));
-
-        const auto floatNanPoint = Point{"test"}.addField("float_f", std::numeric_limits<float>::quiet_NaN());
-        const std::string floatNanFields = floatNanPoint.getFields();
-        CHECK_THAT(floatNanFields, StartsWith("float_f="));
-        CHECK_THAT(floatNanFields, ContainsSubstring("nan"));
-
-        const auto floatInfPoint = Point{"test"}.addField("float_f", std::numeric_limits<float>::infinity());
-        CHECK_THAT(floatInfPoint.getFields(), Equals("float_f=inf"));
-
-        const auto floatNegInfPoint = Point{"test"}.addField("float_f", -std::numeric_limits<float>::infinity());
-        CHECK_THAT(floatNegInfPoint.getFields(), Equals("float_f=-inf"));
+        checkDouble(std::numeric_limits<double>::quiet_NaN());
+        checkDouble(std::numeric_limits<double>::infinity());
+        checkDouble(-std::numeric_limits<double>::infinity());
+        checkFloat(std::numeric_limits<float>::quiet_NaN());
+        checkFloat(std::numeric_limits<float>::infinity());
+        checkFloat(-std::numeric_limits<float>::infinity());
     }
 
     TEST_CASE("Measurement with specific time stamp", "[PointTest]")
@@ -197,60 +256,5 @@ namespace influxdb::test
         const std::chrono::time_point<std::chrono::system_clock> timeStamp{std::chrono::milliseconds{1572830915}};
         const auto point = Point{"test"}.setTimestamp(timeStamp);
         CHECK(point.getTimestamp() == timeStamp);
-    }
-
-    TEST_CASE("Double field values round-trip through getFields", "[PointTest]")
-    {
-        const auto checkValue = [](double value)
-        {
-            const auto point = Point{"test"}.addField("float_field", value);
-            const auto fields = point.getFields();
-            const auto separator = fields.find('=');
-            REQUIRE(separator != std::string::npos);
-            const auto number = fields.substr(separator + 1);
-
-            double parsed{};
-            const auto [ptr, ec] = std::from_chars(number.data(), number.data() + number.size(), parsed);
-            CAPTURE(value, number);
-            REQUIRE(ec == std::errc{});
-            REQUIRE(ptr == number.data() + number.size());
-            if (std::signbit(value))
-            {
-                REQUIRE(std::signbit(parsed));
-            }
-            REQUIRE_THAT(parsed, WithinULP(value, 0));
-        };
-
-        checkValue(1e-300);
-        checkValue(3.859);
-    }
-
-    TEST_CASE("Float field values round-trip through getFields", "[PointTest]")
-    {
-        const auto checkValue = [](float value)
-        {
-            const auto point = Point{"test"}.addField("float_field", value);
-            REQUIRE(std::holds_alternative<float>(point.getFieldSet().front().second));
-            const auto fields = point.getFields();
-            const auto separator = fields.find('=');
-            REQUIRE(separator != std::string::npos);
-            const auto number = fields.substr(separator + 1);
-
-            float parsed{};
-            const auto [ptr, ec] = std::from_chars(number.data(), number.data() + number.size(), parsed);
-            CAPTURE(value, number);
-            REQUIRE(ec == std::errc{});
-            REQUIRE(ptr == number.data() + number.size());
-            if (std::signbit(value))
-            {
-                REQUIRE(std::signbit(parsed));
-            }
-            REQUIRE_THAT(parsed, WithinULP(value, 0));
-        };
-
-        checkValue(1.2345e-34f);
-        checkValue(3.141592f);
-        checkValue(555.5555f);
-        checkValue(1.0f);
     }
 }

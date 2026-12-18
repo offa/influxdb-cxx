@@ -633,17 +633,7 @@ namespace influxdb::test
         CHECK_THAT(withDefaults().format(point), Equals("m,good=value f=1i 54000000"));
     }
 
-    TEST_CASE("Integer field formatting is locale independent", "[LineProtocolTest]")
-    {
-        [[maybe_unused]] const LocaleGuard guard{std::locale{std::locale::classic(), new GroupingPunct}};
-        const auto point = Point{"p"}
-                               .addField("int_value", 1234567)
-                               .addField("uint_value", static_cast<unsigned int>(1234567))
-                               .setTimestamp(ignoreTimestamp);
-        CHECK_THAT(withDefaults().format(point), Equals("p int_value=1234567i,uint_value=1234567u 54000000"));
-    }
-
-    TEST_CASE("Point field getter formatting is locale independent", "[LineProtocolTest]")
+    TEST_CASE("Field formatting is locale independent", "[LineProtocolTest]")
     {
         [[maybe_unused]] const LocaleGuard guard{std::locale{std::locale::classic(), new GroupingPunct}};
         const auto point = Point{"p"}
@@ -651,6 +641,6 @@ namespace influxdb::test
                                .addField("uint_value", static_cast<unsigned int>(1234567))
                                .addField("double_value", 1234.5)
                                .setTimestamp(ignoreTimestamp);
-        CHECK_THAT(point.getFields(), Equals(R"(int_value=1234567i,uint_value=1234567u,double_value=1234.5)"));
+        CHECK_THAT(withDefaults().format(point), Equals("p int_value=1234567i,uint_value=1234567u,double_value=1234.5 54000000"));
     }
 }

@@ -26,8 +26,9 @@
 #include <string>
 #include <string_view>
 #include <chrono>
+#include <utility>
 #include <variant>
-#include <deque>
+#include <vector>
 
 #include "InfluxDB/influxdb_export.h"
 
@@ -38,6 +39,10 @@ namespace influxdb
     class INFLUXDB_EXPORT Point
     {
     public:
+        using FieldValue = std::variant<int, long long int, std::string, double, bool, unsigned int, unsigned long long int, float>;
+        using FieldSet = std::vector<std::pair<std::string, FieldValue>>;
+        using TagSet = std::vector<std::pair<std::string, std::string>>;
+
         /// Constructs point based on measurement name
         explicit Point(const std::string& measurement);
 
@@ -45,8 +50,6 @@ namespace influxdb
         /// Empty values are ignored.
         /// \throws InfluxDBException if the key is empty and the value is not empty
         Point&& addTag(std::string_view key, std::string_view value);
-
-        using FieldValue = std::variant<int, long long int, std::string, double, bool, unsigned int, unsigned long long int, float>;
 
         /// Adds a field
         /// String field values may be empty.
@@ -63,18 +66,10 @@ namespace influxdb
         std::chrono::sys_time<std::chrono::nanoseconds> getTimestamp() const;
 
         /// Fields getter
-        std::string getFields() const;
-
-        /// Get Field Set
-        using FieldSet = std::deque<std::pair<std::string, FieldValue>>;
-        const FieldSet& getFieldSet() const;
+        const FieldSet& getFields() const;
 
         /// Tags getter
-        std::string getTags() const;
-
-        /// Get Tag Set
-        using TagSet = std::deque<std::pair<std::string, std::string>>;
-        const TagSet& getTagSet() const;
+        const TagSet& getTags() const;
 
     protected:
         /// A name
