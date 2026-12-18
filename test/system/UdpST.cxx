@@ -94,14 +94,9 @@ namespace influxdb::test
             return db;
         }
 
-        std::string makeRunId()
-        {
-            return std::format("{:08x}", Catch::getSeed());
-        }
-
         const std::string& runId()
         {
-            static const auto id = makeRunId();
+            static const auto id = std::format("{:08x}", Catch::getSeed());
             return id;
         }
 
@@ -359,13 +354,17 @@ namespace influxdb::test
             return points;
         }
 
+        template <typename Entries>
+        auto findEntry(const Entries& entries, std::string_view name)
+        {
+            return std::ranges::find_if(entries, [name](const auto& entry)
+                                        { return entry.first == name; });
+        }
+
         std::optional<std::string> tagField(const Point& point, std::string_view name)
         {
             const auto& tags = point.getTagSet();
-            const auto found = std::ranges::find_if(
-                tags,
-                [name](const auto& tag)
-                { return tag.first == name; });
+            const auto found = findEntry(tags, name);
             if (found == tags.end())
             {
                 return {};
@@ -376,10 +375,7 @@ namespace influxdb::test
         const Point::FieldValue* findField(const Point& point, std::string_view name)
         {
             const auto& fields = point.getFieldSet();
-            const auto found = std::ranges::find_if(
-                fields,
-                [name](const auto& field)
-                { return field.first == name; });
+            const auto found = findEntry(fields, name);
             if (found == fields.end())
             {
                 return nullptr;
@@ -493,6 +489,19 @@ namespace influxdb::test
             }
         }
 
+        void verifyDelivered(const TestContext& context, std::string_view measurement, std::span<const std::size_t> payloadSizes)
+        {
+            verifyPoints(measurement, waitForPoints(*context.http, measurement, payloadSizes.size()), expectedPoints(payloadSizes));
+        }
+
+        void writeIndividually(InfluxDB& db, const std::string& measurement, std::span<const std::size_t> payloadSizes)
+        {
+            for (std::size_t i = 0; i < payloadSizes.size(); ++i)
+            {
+                db.write(makePoint(measurement, i, payloadSizes[i]));
+            }
+        }
+
         std::vector<std::size_t> buildPayloadSizes(std::span<const std::size_t> pattern)
         {
             REQUIRE(!pattern.empty());
@@ -550,9 +559,7 @@ namespace influxdb::test
             const std::vector<std::size_t> payloadSizes{0, 0, 0, 0};
             context.udp->write(makePoints(measurement, payloadSizes));
 
-            verifyPoints(measurement,
-                         waitForPoints(*context.http, measurement, payloadSizes.size()),
-                         expectedPoints(payloadSizes));
+            verifyDelivered(context, measurement, payloadSizes);
         }
     }
 
@@ -565,9 +572,7 @@ namespace influxdb::test
 
         context.udp->write(makePoints(measurement, payloadSizes));
 
-        verifyPoints(measurement,
-                     waitForPoints(*context.http, measurement, payloadSizes.size()),
-                     expectedPoints(payloadSizes));
+        verifyDelivered(context, measurement, payloadSizes);
     }
 
     TEST_CASE("UDP automatic batch split", "[UdpST]")
@@ -578,15 +583,10 @@ namespace influxdb::test
         requirePayloadWouldSplit(payloadSizes);
 
         context.udp->batchOf(payloadSizes.size());
-        for (std::size_t i = 0; i < payloadSizes.size(); ++i)
-        {
-            context.udp->write(makePoint(measurement, i, payloadSizes[i]));
-        }
+        writeIndividually(*context.udp, measurement, payloadSizes);
         REQUIRE(context.udp->batchSize() == 0);
 
-        verifyPoints(measurement,
-                     waitForPoints(*context.http, measurement, payloadSizes.size()),
-                     expectedPoints(payloadSizes));
+        verifyDelivered(context, measurement, payloadSizes);
     }
 
     TEST_CASE("UDP explicit batch flush split", "[UdpST]")
@@ -597,17 +597,12 @@ namespace influxdb::test
         requirePayloadWouldSplit(payloadSizes);
 
         context.udp->batchOf(payloadSizes.size() + 1);
-        for (std::size_t i = 0; i < payloadSizes.size(); ++i)
-        {
-            context.udp->write(makePoint(measurement, i, payloadSizes[i]));
-        }
+        writeIndividually(*context.udp, measurement, payloadSizes);
         REQUIRE(context.udp->batchSize() == payloadSizes.size());
         context.udp->flushBatch();
         REQUIRE(context.udp->batchSize() == 0);
 
-        verifyPoints(measurement,
-                     waitForPoints(*context.http, measurement, payloadSizes.size()),
-                     expectedPoints(payloadSizes));
+        verifyDelivered(context, measurement, payloadSizes);
     }
 
     TEST_CASE("UDP variable-length split", "[UdpST]")
@@ -619,9 +614,7 @@ namespace influxdb::test
 
         context.udp->write(makePoints(measurement, payloadSizes));
 
-        verifyPoints(measurement,
-                     waitForPoints(*context.http, measurement, payloadSizes.size()),
-                     expectedPoints(payloadSizes));
+        verifyDelivered(context, measurement, payloadSizes);
     }
 
     TEST_CASE("UDP oversized point", "[UdpST]")
