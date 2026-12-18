@@ -21,10 +21,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Adam Wegrzynek
-///
-
 #pragma once
 
 #include "InfluxDB/Transport.h"
@@ -132,4 +128,4 @@ namespace influxdb::transports
         cpr::ConnectionPool connectionPool;
     };
 
-} // namespace influxdb
+}

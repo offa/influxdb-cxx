@@ -21,10 +21,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Adam Wegrzynek
-///
-
 #pragma once
 
 #include <memory>
@@ -129,4 +125,4 @@ namespace influxdb
         TimePrecision timePrecision;
     };
 
-} // namespace influxdb
+}

@@ -21,10 +21,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Adam Wegrzynek <adam.wegrzynek@cern.ch>
-///
-
 #include "InfluxDB/InfluxDBFactory.h"
 #include <memory>
 #include <string>
@@ -69,4 +65,4 @@ namespace influxdb
         return std::make_unique<InfluxDB>(InfluxDBFactory::GetTransport(url));
     }
 
-} // namespace influxdb
+}

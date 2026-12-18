@@ -21,10 +21,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Adam Wegrzynek <adam.wegrzynek@cern.ch>
-///
-
 #include "InfluxDB/InfluxDB.h"
 #include "InfluxDB/InfluxDBException.h"
 #include "LineProtocol.h"
@@ -190,4 +186,4 @@ namespace influxdb
         mTransport->createDatabase();
     }
 
-} // namespace influxdb
+}

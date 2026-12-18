@@ -21,10 +21,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-///
-/// \author Adam Wegrzynek
-///
-
 #pragma once
 
 #include "InfluxDB/InfluxDB.h"
@@ -59,4 +55,4 @@ namespace influxdb
         InfluxDBFactory() = default;
     };
 
-} // namespace influxdb
+}
