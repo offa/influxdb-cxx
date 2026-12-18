@@ -66,9 +66,11 @@ namespace influxdb
         /// Flushes points batched (this can also happens when buffer is full)
         void flushBatch();
 
-        /// Enables points batching
+        /// Enables points batching and sets the maximum number of points per batch.
+        /// The size counts points, not encoded bytes.
+        /// \throws InfluxDBException if size is zero
         /// \param size
-        void batchOf(std::size_t size = 32);
+        void batchOf(std::size_t size);
 
         /// Returns current batch size
         std::size_t batchSize() const;

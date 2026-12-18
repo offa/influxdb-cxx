@@ -105,6 +105,35 @@ namespace influxdb::test
         db.write(Point{"p5"}.addField("f4", 55).setTimestamp(ignoreTimestamp));
     }
 
+    TEST_CASE("Zero batch size is rejected without enabling batching", "[InfluxDBTest]")
+    {
+        auto mock = std::make_shared<TransportMock>();
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+
+        CHECK_THROWS_AS(db.batchOf(0), InfluxDBException);
+
+        REQUIRE_CALL(*mock, send("x f=1i 4567000000"));
+        db.write(Point{"x"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+    }
+
+    TEST_CASE("Zero batch size preserves active batching and pending points", "[InfluxDBTest]")
+    {
+        auto mock = std::make_shared<TransportMock>();
+        InfluxDB db{std::make_unique<TransportAdapter>(mock)};
+        db.batchOf(3);
+        db.write(Point{"x"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+
+        CHECK_THROWS_AS(db.batchOf(0), InfluxDBException);
+        CHECK(db.batchSize() == 1);
+
+        db.write(Point{"y"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+        CHECK(db.batchSize() == 2);
+
+        REQUIRE_CALL(*mock, send("x f=1i 4567000000\ny f=1i 4567000000\nz f=1i 4567000000"));
+        db.write(Point{"z"}.addField("f", 1).setTimestamp(ignoreTimestamp));
+        CHECK(db.batchSize() == 0);
+    }
+
     TEST_CASE("Write with batch enabled adds point to batch if size not reached", "[InfluxDBTest]")
     {
         using trompeloeil::_;

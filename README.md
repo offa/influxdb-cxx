@@ -105,8 +105,10 @@ for (;;) {
 
 ###### Note:
 
+The batch size counts points, not encoded bytes. Choose it according to your point sizes and the limits of your transport and InfluxDB deployment.
+
 When batch write is enabled, call `flushBatch()` to flush pending batches.
-This is of particular importance to ensure all points are written prior to destruction.
+Batches are not flushed automatically, so this is required to ensure all points are written.
 
 ```cpp
 auto influxdb = influxdb::InfluxDBFactory::Get("http://localhost:8086?db=test");

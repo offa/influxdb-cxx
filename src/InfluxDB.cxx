@@ -53,6 +53,10 @@ namespace influxdb
 
     void InfluxDB::batchOf(std::size_t size)
     {
+        if (size == 0)
+        {
+            throw InfluxDBException{"Batch size must be greater than zero"};
+        }
         mBatchSize = size;
         mIsBatchingActivated = true;
     }
