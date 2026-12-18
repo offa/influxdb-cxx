@@ -30,13 +30,14 @@
 #include <string_view>
 #include <variant>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 namespace influxdb::test
 {
     namespace
     {
         template <class T>
-        void checkField(const Point::FieldSet& fields, std::size_t index, std::string_view key, const T& expected)
+        void checkExactField(const Point::FieldSet& fields, std::size_t index, std::string_view key, const T& expected)
         {
             REQUIRE(index < fields.size());
             CHECK(fields[index].first == key);
@@ -62,7 +63,7 @@ namespace influxdb::test
     TEST_CASE("Measurement with value", "[PointTest]")
     {
         const auto point = Point{"test"}.addField("field_name", "field_value");
-        checkField(point.getFields(), 0, "field_name", std::string{"field_value"});
+        checkExactField(point.getFields(), 0, "field_name", std::string{"field_value"});
     }
 
     TEST_CASE("Measurement with values of different types", "[PointTest]")
@@ -79,14 +80,16 @@ namespace influxdb::test
 
         const auto& fields = point.getFields();
         REQUIRE(fields.size() == 8);
-        checkField(fields, 0, "int_field", 3);
-        checkField(fields, 1, "longlong_field", 1234LL);
-        checkField(fields, 2, "string_field", std::string{"string value"});
-        checkField(fields, 3, "double_field", double{3.859});
-        checkField(fields, 4, "bool_true_field", true);
-        checkField(fields, 5, "bool_false_field", false);
-        checkField(fields, 6, "uint_field", std::numeric_limits<unsigned int>::max());
-        checkField(fields, 7, "ulonglong_field", std::numeric_limits<unsigned long long int>::max());
+        checkExactField(fields, 0, "int_field", 3);
+        checkExactField(fields, 1, "longlong_field", 1234LL);
+        checkExactField(fields, 2, "string_field", std::string{"string value"});
+        REQUIRE(fields[3].first == "double_field");
+        REQUIRE(std::holds_alternative<double>(fields[3].second));
+        CHECK_THAT(std::get<double>(fields[3].second), Catch::Matchers::WithinULP(double{3.859}, 0));
+        checkExactField(fields, 4, "bool_true_field", true);
+        checkExactField(fields, 5, "bool_false_field", false);
+        checkExactField(fields, 6, "uint_field", std::numeric_limits<unsigned int>::max());
+        checkExactField(fields, 7, "ulonglong_field", std::numeric_limits<unsigned long long int>::max());
     }
 
     TEST_CASE("Measurement of signed int type", "[PointTest]")
@@ -98,9 +101,9 @@ namespace influxdb::test
 
         const auto& fields = point.getFields();
         REQUIRE(fields.size() == 3);
-        checkField(fields, 0, "int_f", -123);
-        checkField(fields, 1, "int0_f", 0);
-        checkField(fields, 2, "longlongint_f", -1234567890LL);
+        checkExactField(fields, 0, "int_f", -123);
+        checkExactField(fields, 1, "int0_f", 0);
+        checkExactField(fields, 2, "longlongint_f", -1234567890LL);
     }
 
     TEST_CASE("Measurement of unsigned int type", "[PointTest]")
@@ -111,28 +114,36 @@ namespace influxdb::test
 
         const auto& fields = point.getFields();
         REQUIRE(fields.size() == 2);
-        checkField(fields, 0, "uint_f", static_cast<unsigned int>(321));
-        checkField(fields, 1, "ulonglongint_f", static_cast<unsigned long long int>(1234567890LL));
+        checkExactField(fields, 0, "uint_f", static_cast<unsigned int>(321));
+        checkExactField(fields, 1, "ulonglongint_f", static_cast<unsigned long long int>(1234567890LL));
     }
 
     TEST_CASE("Measurement of double type", "[PointTest]")
     {
         const auto point = Point{"test"}
                                .addField("double_f", double{-456.78934345});
-        checkField(point.getFields(), 0, "double_f", double{-456.78934345});
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 1);
+        CHECK(fields[0].first == "double_f");
+        REQUIRE(std::holds_alternative<double>(fields[0].second));
+        CHECK_THAT(std::get<double>(fields[0].second), Catch::Matchers::WithinULP(double{-456.78934345}, 0));
     }
 
     TEST_CASE("Measurement of float type", "[PointTest]")
     {
         const auto point = Point{"test"}.addField("float_f", 3.141592f);
-        checkField(point.getFields(), 0, "float_f", 3.141592f);
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 1);
+        CHECK(fields[0].first == "float_f");
+        REQUIRE(std::holds_alternative<float>(fields[0].second));
+        CHECK_THAT(std::get<float>(fields[0].second), Catch::Matchers::WithinULP(3.141592f, 0));
     }
 
     TEST_CASE("Measurement of bool type", "[PointTest]")
     {
         const auto point = Point{"test"}
                                .addField("bool_f", true);
-        checkField(point.getFields(), 0, "bool_f", true);
+        checkExactField(point.getFields(), 0, "bool_f", true);
     }
 
     TEST_CASE("Measurement of string type", "[PointTest]")
@@ -143,8 +154,8 @@ namespace influxdb::test
 
         const auto& fields = point.getFields();
         REQUIRE(fields.size() == 2);
-        checkField(fields, 0, "stdstring_f", std::string{"aAa bBB Ccc"});
-        checkField(fields, 1, "cstr_f", std::string{"dD Ee"});
+        checkExactField(fields, 0, "stdstring_f", std::string{"aAa bBB Ccc"});
+        checkExactField(fields, 1, "cstr_f", std::string{"dD Ee"});
     }
 
     TEST_CASE("Field with empty name is rejected", "[PointTest]")
@@ -155,7 +166,7 @@ namespace influxdb::test
     TEST_CASE("Field with empty value is added", "[PointTest]")
     {
         const auto point = Point{"test"}.addField("added", "");
-        checkField(point.getFields(), 0, "added", std::string{});
+        checkExactField(point.getFields(), 0, "added", std::string{});
     }
 
     TEST_CASE("Measurement with tag", "[PointTest]")
@@ -208,7 +219,8 @@ namespace influxdb::test
             }
             else
             {
-                CHECK(actual == value);
+                CHECK(std::isinf(actual));
+                CHECK(std::signbit(actual) == std::signbit(value));
             }
         };
 
@@ -226,7 +238,8 @@ namespace influxdb::test
             }
             else
             {
-                CHECK(actual == value);
+                CHECK(std::isinf(actual));
+                CHECK(std::signbit(actual) == std::signbit(value));
             }
         };
 
