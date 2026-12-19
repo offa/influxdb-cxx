@@ -6,79 +6,95 @@ permissions:
   contents: read
   pull-requests: read
 
+env:
+  INFLUXDBCXX_SYSTEMTEST_HOST: influxdb
+
 jobs:
-  build_linux:
+  systemtest_v1:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
-        influx_version:
-          - 1.8
-        auth_enabled:
-          - true
-          - false
+        include:
+          - name: "influxdb-1.8 (Authentication)"
+            auth_enabled: "true"
+            target: systemtest-auth
+            user: "st_admin"
+            password: "st_admin_pw"
+          - name: "influxdb-1.8"
+            auth_enabled: "false"
+            target: systemtest
     container:
       image: "registry.gitlab.com/offa/docker-images/gcc:15"
     services:
       influxdb:
-        image: influxdb:${{ matrix.influx_version }}
+        image: "influxdb:1.8"
         env:
           INFLUXDB_HTTP_AUTH_ENABLED: ${{ matrix.auth_enabled }}
-          INFLUXDB_ADMIN_USER: st_admin
-          INFLUXDB_ADMIN_PASSWORD: st_admin_pw
+          INFLUXDB_ADMIN_USER: "st_admin"
+          INFLUXDB_ADMIN_PASSWORD: "st_admin_pw"
     env:
-      INFLUXDBCXX_SYSTEMTEST_HOST: influxdb
-      INFLUXDBCXX_SYSTEMTEST_USER: st_admin
-      INFLUXDBCXX_SYSTEMTEST_PASSWORD: st_admin_pw
-    name: "influxdb-${{ matrix.influx_version }} (auth tests: ${{ matrix.auth_enabled }})"
-    steps:
+      INFLUXDBCXX_SYSTEMTEST_USER: ${{ matrix.user }}
+      INFLUXDBCXX_SYSTEMTEST_PASSWORD: ${{ matrix.password }}
+      SYSTEMTEST_TARGET: ${{ matrix.target }}
+    steps: &systemtest-steps
       - uses: actions/checkout@main
       - uses: offa/conan-action@1132c2e396bf4af73f7196939c0d45e7359f63c8
       - name: Cache Conan Packages
         uses: actions/cache@main
         with:
           path: ~/.conan2/p/
-          key: conan-${{ runner.os }}-systemtest-db${{ matrix.influx_version }}-${{ hashFiles('conanfile.py') }}
+          key: conan-${{ runner.os }}-systemtest-${{ hashFiles('conanfile.py') }}
       - name: Setup
-        run: |
-          script/ci_setup.sh
+        run: script/ci_setup.sh
       - name: Build
         run: |
           cmake --preset conan-release
-          cmake --build build --target ${{ matrix.auth_enabled == true && 'systemtest-auth' || 'systemtest' }}
+          cmake --build build --parallel --target "${{ env.SYSTEMTEST_TARGET }}"
 
-  udp:
+  systemtest_v2:
+    name: "influxdb-2.10"
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container:
       image: "registry.gitlab.com/offa/docker-images/gcc:15"
     services:
       influxdb:
-        image: influxdb:1.8
+        image: "influxdb:2.10"
         env:
-          INFLUXDB_HTTP_AUTH_ENABLED: "false"
-          INFLUXDB_DB: st_udp
+          DOCKER_INFLUXDB_INIT_MODE: "setup"
+          DOCKER_INFLUXDB_INIT_USERNAME: "st_admin"
+          DOCKER_INFLUXDB_INIT_PASSWORD: "st_admin_pw"
+          DOCKER_INFLUXDB_INIT_ORG: "st_org"
+          DOCKER_INFLUXDB_INIT_BUCKET: "st_bucket"
+          DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: "st_admin_token"
+    env:
+      INFLUXDBCXX_SYSTEMTEST_TOKEN: "st_admin_token"
+      INFLUXDBCXX_SYSTEMTEST_ORG: "st_org"
+      SYSTEMTEST_TARGET: systemtest-v2
+    steps: *systemtest-steps
+
+  systemtest_udp:
+    name: "influxdb-1.8 (UDP)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: "registry.gitlab.com/offa/docker-images/gcc:15"
+    services:
+      influxdb:
+        image: "influxdb:1.8"
+        env:
+          INFLUXDB_DB: "st_udp"
           INFLUXDB_UDP_0_ENABLED: "true"
           INFLUXDB_UDP_0_BIND_ADDRESS: ":8089"
-          INFLUXDB_UDP_0_DATABASE: st_udp
+          INFLUXDB_UDP_0_DATABASE: "st_udp"
           INFLUXDB_UDP_0_BATCH_SIZE: "1000"
           INFLUXDB_UDP_0_BATCH_TIMEOUT: "100ms"
           INFLUXDB_UDP_0_PRECISION: "ns"
     env:
-      INFLUXDBCXX_SYSTEMTEST_HOST: influxdb
       INFLUXDBCXX_SYSTEMTEST_UDP_PORT: "8089"
-      INFLUXDBCXX_SYSTEMTEST_UDP_DATABASE: st_udp
-    name: "influxdb-1.8 (UDP)"
-    steps:
-      - uses: actions/checkout@main
-      - uses: offa/conan-action@1132c2e396bf4af73f7196939c0d45e7359f63c8
-      - name: Cache Conan Packages
-        uses: actions/cache@main
-        with:
-          path: ~/.conan2/p/
-          key: conan-${{ runner.os }}-systemtest-db1.8-${{ hashFiles('conanfile.py') }}
-      - name: Setup
-        run: |
-          script/ci_setup.sh
-      - name: Build
-        run: |
-          cmake --preset conan-release
-          cmake --build build --target systemtest-udp
+      INFLUXDBCXX_SYSTEMTEST_UDP_DATABASE: "st_udp"
+      SYSTEMTEST_TARGET: systemtest-udp
+    steps: *systemtest-steps

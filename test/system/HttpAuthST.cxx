@@ -20,8 +20,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "SystemTest.h"
+#include "SystemTestEnvironment.h"
+#include "InfluxDB/InfluxDBBuilder.h"
 #include "InfluxDB/InfluxDBException.h"
+#include "InfluxDB/InfluxDBFactory.h"
+#include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <memory>
@@ -33,24 +36,6 @@ namespace influxdb::test
 
     namespace
     {
-        enum class AuthStrategy
-        {
-            FactoryUrl,
-            BasicAuthentication
-        };
-
-        std::unique_ptr<InfluxDB> makeAuthDb(const std::string& dbName, AuthStrategy strategy, const User& user)
-        {
-            switch (strategy)
-            {
-                case AuthStrategy::FactoryUrl:
-                    return makeDbWithFactoryUrlAuth(dbName, user);
-                case AuthStrategy::BasicAuthentication:
-                    return makeDbWithBasicAuth(dbName, user);
-            }
-            return nullptr;
-        }
-
         void checkShowUsers(InfluxDB& db, const std::string& expectedUser)
         {
             const auto response = db.execute("show users");
@@ -61,17 +46,20 @@ namespace influxdb::test
 
     TEST_CASE("Http authentication test", "[HttpAuthTest]")
     {
+        const auto user = getUserFromEnv();
+
         SECTION("Unauthenticated request fails")
         {
-            auto db = makeClient("st_auth_db");
+            auto builder = InfluxDBBuilder::http(makeDatabaseUrl(configuredEndpoint("st_auth_db")));
+            auto db = builder.setTimeout(defaultTimeout).connect();
             CHECK_THROWS_AS(db->execute("show users"), InfluxDBException);
         }
 
         SECTION("Authenticated user has access")
         {
-            const auto user = getUrlUserFromEnv();
-            auto db = makeDbWithUrlAuth("st_auth_db", user);
-            REQUIRE(db != nullptr);
+            ensureUrlCredentialsAreSafe(user);
+            auto builder = InfluxDBBuilder::http(makeDatabaseUrl(configuredEndpoint("st_auth_db"), formatUserInfo(user)));
+            auto db = builder.setTimeout(defaultTimeout).connect();
             checkShowUsers(*db, user.name);
         }
     }
@@ -80,14 +68,31 @@ namespace influxdb::test
     {
         const auto user = getUserFromEnv();
 
-        const auto [strategyName, strategy] = GENERATE(table<std::string, AuthStrategy>({
-            {"FactoryUrl", AuthStrategy::FactoryUrl},
-            {"BasicAuthentication", AuthStrategy::BasicAuthentication},
+        enum class AuthenticationMethod
+        {
+            FactoryUrl,
+            BasicAuthentication
+        };
+
+        const auto [strategyName, method] = GENERATE(table<std::string, AuthenticationMethod>({
+            {"FactoryUrl", AuthenticationMethod::FactoryUrl},
+            {"BasicAuthentication", AuthenticationMethod::BasicAuthentication},
         }));
         CAPTURE(strategyName);
 
-        auto db = makeAuthDb("st_auth_methods", strategy, user);
-        REQUIRE(db != nullptr);
+        auto db = [&]() -> std::unique_ptr<InfluxDB>
+        {
+            const auto endpoint = configuredEndpoint("st_auth_methods");
+            if (method == AuthenticationMethod::FactoryUrl)
+            {
+                ensureUrlCredentialsAreSafe(user);
+                return InfluxDBFactory::Get(makeDatabaseUrl(endpoint, formatUserInfo(user)));
+            }
+
+            auto builder = InfluxDBBuilder::http(makeDatabaseUrl(endpoint));
+            builder.setBasicAuthentication(user.name, user.pass);
+            return builder.setTimeout(defaultTimeout).connect();
+        }();
         checkShowUsers(*db, user.name);
     }
 }
