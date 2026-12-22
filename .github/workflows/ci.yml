@@ -105,5 +105,5 @@ jobs:
     - uses: jidicula/clang-format-action@66d8cc15d747754041095258163a80414bbf54ba
       name: "Verify formatting"
       with:
-        clang-format-version: 19
+        clang-format-version: 22
         exclude-regex: "/3rd-party/"
