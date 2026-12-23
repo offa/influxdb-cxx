@@ -24,6 +24,7 @@
 #include "InfluxDB/InfluxDBException.h"
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <string>
@@ -84,7 +85,7 @@ namespace influxdb::test
         CHECK(std::format("{:%FT%T}Z", point.getTimestamp()) == "2021-01-01T00:11:22.123456789Z");
         CHECK(point.getTags() == Point::TagSet{{"host", "localhost"}});
         REQUIRE(point.getFields().size() == 1);
-        checkField(point.getFields(), 0, "value", 112233LL);
+        checkField(point.getFields(), 0, "value", std::int64_t{112233});
     }
 
     TEST_CASE("Query returns multiple points for multiple results", "[QueryParserTest]")
@@ -123,13 +124,13 @@ namespace influxdb::test
         REQUIRE(result.size() == 3);
         CHECK(result[0].getName() == "unittest");
         CHECK(result[0].getTags() == Point::TagSet{{"host", "host-0"}});
-        checkField(result[0].getFields(), 0, "value", 100LL);
+        checkField(result[0].getFields(), 0, "value", std::int64_t{100});
         CHECK(result[1].getName() == "unittest");
         CHECK(result[1].getTags() == Point::TagSet{{"host", "host-1"}});
-        checkField(result[1].getFields(), 0, "value", 30LL);
+        checkField(result[1].getFields(), 0, "value", std::int64_t{30});
         CHECK(result[2].getName() == "unittest");
         CHECK(result[2].getTags() == Point::TagSet{{"host", "host-2"}});
-        checkField(result[2].getFields(), 0, "value", 54LL);
+        checkField(result[2].getFields(), 0, "value", std::int64_t{54});
     }
 
     TEST_CASE("Query throws on invalid JSON response", "[QueryParserTest]")
@@ -217,7 +218,7 @@ namespace influxdb::test
         CHECK(point.getTags()[0].second == "a");
         const auto& fields = point.getFields();
         REQUIRE(fields.size() == 1);
-        checkField(fields, 0, "value", 42LL);
+        checkField(fields, 0, "value", std::int64_t{42});
     }
 
     TEST_CASE("Query handles valid response with string values", "[QueryParserTest]")
@@ -349,8 +350,8 @@ namespace influxdb::test
 
         const auto result = influxdb::internal::queryImpl(response);
         REQUIRE(result.size() == 2);
-        checkField(result[0].getFields(), 0, "value", 80LL);
-        checkField(result[1].getFields(), 0, "value", 90LL);
+        checkField(result[0].getFields(), 0, "value", std::int64_t{80});
+        checkField(result[1].getFields(), 0, "value", std::int64_t{90});
     }
 
     TEST_CASE("Query handles response with empty columns array", "[QueryParserTest]")
@@ -407,8 +408,8 @@ namespace influxdb::test
                                               [](const auto& field)
                                               { return field.first == "value1"; });
         REQUIRE(itr != fields.end());
-        REQUIRE(std::holds_alternative<long long int>(itr->second));
-        CHECK(std::get<long long int>(itr->second) == 123123LL);
+        REQUIRE(std::holds_alternative<std::int64_t>(itr->second));
+        CHECK(std::get<std::int64_t>(itr->second) == std::int64_t{123123});
 
         REQUIRE(std::ranges::none_of(fields,
                                      [](const auto& field)
@@ -568,7 +569,7 @@ namespace influxdb::test
         const auto result = internal::queryImpl(response);
         REQUIRE(result.size() == 1);
         REQUIRE(result[0].getFields().size() == 1);
-        checkField(result[0].getFields(), 0, "value", -9007199254740993LL);
+        checkField(result[0].getFields(), 0, "value", std::int64_t{-9007199254740993});
     }
 
     TEST_CASE("Query preserves large integer precision", "[QueryParserTest]")
@@ -593,7 +594,7 @@ namespace influxdb::test
         const auto result = internal::queryImpl(response);
         REQUIRE(result.size() == 1);
         REQUIRE(result[0].getFields().size() == 1);
-        checkField(result[0].getFields(), 0, "value", 9007199254740993LL);
+        checkField(result[0].getFields(), 0, "value", std::int64_t{9007199254740993});
     }
 
     TEST_CASE("Query preserves unsigned integer above signed range", "[QueryParserTest]")
@@ -618,7 +619,34 @@ namespace influxdb::test
         const auto result = internal::queryImpl(response);
         REQUIRE(result.size() == 1);
         REQUIRE(result[0].getFields().size() == 1);
-        checkField(result[0].getFields(), 0, "value", std::numeric_limits<unsigned long long int>::max());
+        checkField(result[0].getFields(), 0, "value", std::numeric_limits<std::uint64_t>::max());
+    }
+
+    TEST_CASE("Query normalizes integers at the signed boundary", "[QueryParserTest]")
+    {
+        const std::string response = R"(
+{
+  "results": [
+    {
+      "statement_id": 0,
+      "series": [
+        {
+          "name": "test",
+          "columns": ["time", "signed_max", "above_signed_max"],
+          "values": [["2023-01-01T00:00:00Z", 9223372036854775807, 9223372036854775808]]
+        }
+      ]
+    }
+  ]
+}
+)";
+
+        const auto result = internal::queryImpl(response);
+        REQUIRE(result.size() == 1);
+        const auto& fields = result[0].getFields();
+        REQUIRE(fields.size() == 2);
+        checkField(fields, 0, "signed_max", std::numeric_limits<std::int64_t>::max());
+        checkField(fields, 1, "above_signed_max", std::uint64_t{9223372036854775808ULL});
     }
 
     TEST_CASE("Query preserves floating point values", "[QueryParserTest]")
@@ -699,7 +727,7 @@ namespace influxdb::test
         const auto& fields = result[0].getFields();
         REQUIRE(fields.size() == 2);
         checkField(fields, 0, "type", std::string{"sp"});
-        checkField(fields, 1, "value", 20LL);
+        checkField(fields, 1, "value", std::int64_t{20});
     }
 
     TEST_CASE("Query throws on invalid timestamp", "[QueryParserTest]")

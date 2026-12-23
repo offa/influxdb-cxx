@@ -24,6 +24,7 @@
 #include "InfluxDB/InfluxDBException.h"
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <locale>
 #include <string>
@@ -165,7 +166,7 @@ namespace influxdb::test
         SECTION("Empty measurement")
         {
             MutablePoint point{"valid"};
-            point.addRawField("f", 1);
+            point.addRawField("f", Point::FieldValue{std::int64_t{1}});
             point.setMeasurement("");
             CHECK_THROWS_AS(LineProtocol::validate(point), InfluxDBException);
         }
@@ -173,7 +174,7 @@ namespace influxdb::test
         SECTION("Comment measurement")
         {
             MutablePoint point{"valid"};
-            point.addRawField("f", 1);
+            point.addRawField("f", Point::FieldValue{std::int64_t{1}});
             point.setMeasurement("#comment");
             CHECK_THROWS_AS(LineProtocol::validate(point), InfluxDBException);
         }
@@ -187,14 +188,14 @@ namespace influxdb::test
         SECTION("Empty field key")
         {
             MutablePoint point{"valid"};
-            point.addRawField("", 1);
+            point.addRawField("", Point::FieldValue{std::int64_t{1}});
             CHECK_THROWS_AS(LineProtocol::validate(point), InfluxDBException);
         }
 
         SECTION("Empty tag key with non-empty value")
         {
             MutablePoint point{"valid"};
-            point.addRawField("f", 1);
+            point.addRawField("f", Point::FieldValue{std::int64_t{1}});
             point.addRawTag("", "value");
             CHECK_THROWS_AS(LineProtocol::validate(point), InfluxDBException);
         }
@@ -202,7 +203,7 @@ namespace influxdb::test
         SECTION("Newline in tag value")
         {
             MutablePoint point{"valid"};
-            point.addRawField("f", 1);
+            point.addRawField("f", Point::FieldValue{std::int64_t{1}});
             point.addRawTag("key", "bad\nvalue");
             CHECK_THROWS_AS(LineProtocol::validate(point), InfluxDBException);
         }
@@ -210,14 +211,14 @@ namespace influxdb::test
         SECTION("Ordinary backslash in field key")
         {
             MutablePoint point{"valid"};
-            point.addRawField(R"(field_k\ey)", 1);
+            point.addRawField(R"(field_k\ey)", Point::FieldValue{std::int64_t{1}});
             CHECK_NOTHROW(LineProtocol::validate(point));
         }
 
         SECTION("Ambiguous backslash in field key")
         {
             MutablePoint point{"valid"};
-            point.addRawField(R"(bad\ key)", 1);
+            point.addRawField(R"(bad\ key)", Point::FieldValue{std::int64_t{1}});
             CHECK_THROWS_AS(LineProtocol::validate(point), InfluxDBException);
         }
 
@@ -285,9 +286,42 @@ namespace influxdb::test
                                                       "string_value=\"abc def ghi\","
                                                       "bool_true_field=true,"
                                                       "bool_false_field=false,"
-                                                      "uint_field=4294967295u,"
+                                                      "uint_field=4294967295i,"
                                                       "ulonglong_field=18446744073709551615u"
                                                       " 54000000"));
+    }
+
+    TEST_CASE("Integer field values normalize to signed representation and preserve unsigned boundaries", "[LineProtocolTest]")
+    {
+        constexpr auto signedMaxAsUnsigned{static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())};
+        constexpr auto aboveSignedMax{signedMaxAsUnsigned + std::uint64_t{1}};
+        const auto point = Point{"p"}
+                               .addField("int64_min", std::numeric_limits<std::int64_t>::min())
+                               .addField("int64_max", std::numeric_limits<std::int64_t>::max())
+                               .addField("uint64_small", std::uint64_t{5})
+                               .addField("uint64_signed_max", signedMaxAsUnsigned)
+                               .addField("uint64_max", std::numeric_limits<std::uint64_t>::max())
+                               .addField("above_signed_max", aboveSignedMax)
+                               .addField("signed_small", std::int64_t{-5})
+                               .setTimestamp(ignoreTimestamp);
+
+        CHECK_THAT(withDefaults().format(point),
+                   Equals("p int64_min=-9223372036854775808i,"
+                          "int64_max=9223372036854775807i,"
+                          "uint64_small=5i,"
+                          "uint64_signed_max=9223372036854775807i,"
+                          "uint64_max=18446744073709551615u,"
+                          "above_signed_max=9223372036854775808u,"
+                          "signed_small=-5i"
+                          " 54000000"));
+    }
+
+    TEST_CASE("Explicit unsigned FieldValue writes the unsigned suffix", "[LineProtocolTest]")
+    {
+        const auto point = Point{"p"}
+                               .addField("f", Point::FieldValue{std::uint64_t{5}})
+                               .setTimestamp(ignoreTimestamp);
+        CHECK_THAT(withDefaults().format(point), Equals("p f=5u 54000000"));
     }
 
     TEST_CASE("Double field values round-trip", "[LineProtocolTest]")
@@ -509,7 +543,7 @@ namespace influxdb::test
         SECTION("Measurement")
         {
             MutablePoint point{"valid"};
-            point.addRawField("f", 1);
+            point.addRawField("f", Point::FieldValue{std::int64_t{1}});
             point.setMeasurement("");
             CHECK_THROWS_AS(lineProtocol.format(point), InfluxDBException);
             point.setMeasurement("#comment");
@@ -533,17 +567,17 @@ namespace influxdb::test
             CHECK_THROWS_AS(lineProtocol.format(valuePoint), InfluxDBException);
 
             MutablePoint rawPoint{"m"};
-            rawPoint.addRawField("f", 1);
+            rawPoint.addRawField("f", Point::FieldValue{std::int64_t{1}});
             rawPoint.addRawTag("", "value");
             CHECK_THROWS_AS(lineProtocol.format(rawPoint), InfluxDBException);
 
             MutablePoint rawBackslashPoint{"m"};
-            rawBackslashPoint.addRawField("f", 1);
+            rawBackslashPoint.addRawField("f", Point::FieldValue{std::int64_t{1}});
             rawBackslashPoint.addRawTag("key", "value\\ with space");
             CHECK_THROWS_AS(lineProtocol.format(rawBackslashPoint), InfluxDBException);
 
             MutablePoint rawSafeBackslashPoint{"m"};
-            rawSafeBackslashPoint.addRawField("f", 1);
+            rawSafeBackslashPoint.addRawField("f", Point::FieldValue{std::int64_t{1}});
             rawSafeBackslashPoint.addRawTag(R"(tag_k\ey)", R"(tag_v\alue)");
             CHECK_NOTHROW(lineProtocol.format(rawSafeBackslashPoint));
         }
@@ -571,7 +605,7 @@ namespace influxdb::test
             CHECK_THROWS_AS(lineProtocol.format(valuePoint), InfluxDBException);
 
             MutablePoint rawPoint{"m"};
-            rawPoint.addRawField("", 1);
+            rawPoint.addRawField("", Point::FieldValue{std::int64_t{1}});
             CHECK_THROWS_AS(lineProtocol.format(rawPoint), InfluxDBException);
         }
     }
@@ -607,14 +641,14 @@ namespace influxdb::test
     TEST_CASE("Empty tag values from raw state are omitted", "[LineProtocolTest]")
     {
         MutablePoint point{"m"};
-        point.addRawField("f", 1);
+        point.addRawField("f", Point::FieldValue{std::int64_t{1}});
         point.addRawTag("empty", "");
         point.addRawTag("", "");
         point.addRawTag("", "dangling-key");
         CHECK_THROWS_AS(withDefaults().format(point), InfluxDBException);
 
         MutablePoint validPoint{"m"};
-        validPoint.addRawField("f", 1);
+        validPoint.addRawField("f", Point::FieldValue{std::int64_t{1}});
         validPoint.addRawTag("empty", "");
         validPoint.addRawTag("", "");
         validPoint.addRawTag("good", "value");
@@ -641,6 +675,6 @@ namespace influxdb::test
                                .addField("uint_value", static_cast<unsigned int>(1234567))
                                .addField("double_value", 1234.5)
                                .setTimestamp(ignoreTimestamp);
-        CHECK_THAT(withDefaults().format(point), Equals("p int_value=1234567i,uint_value=1234567u,double_value=1234.5 54000000"));
+        CHECK_THAT(withDefaults().format(point), Equals("p int_value=1234567i,uint_value=1234567i,double_value=1234.5 54000000"));
     }
 }

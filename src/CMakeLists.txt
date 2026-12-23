@@ -11,6 +11,9 @@ set(INTERNAL_INCLUDE_DIRS
 # no sources. Apply the correct export define when each object library is made.
 function(add_influxdb_object_library name)
     add_library(${name} OBJECT ${ARGN})
+    if(MSVC)
+        target_compile_definitions(${name} PRIVATE NOMINMAX)
+    endif()
     if(BUILD_SHARED_LIBS)
         target_compile_definitions(${name} PRIVATE InfluxDB_EXPORTS)
     else()

@@ -24,9 +24,9 @@
 #include "InfluxDB/InfluxDBException.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <iterator>
-#include <limits>
 #include <sstream>
 #include <utility>
 #include <nlohmann/json.hpp>
@@ -118,23 +118,13 @@ namespace influxdb::internal
                         case nlohmann::json::value_t::null:
                             break;
                         case nlohmann::json::value_t::number_unsigned:
-                        {
                             // InfluxDB does not encode integer signedness in query JSON.
-                            // Store values that fit in long long as signed; use the unsigned type
-                            // only for larger nonnegative values.
-                            const auto number = value.get<unsigned long long int>();
-                            if (number <= static_cast<unsigned long long int>(std::numeric_limits<long long int>::max()))
-                            {
-                                point.addField(column, static_cast<long long int>(number));
-                            }
-                            else
-                            {
-                                point.addField(column, number);
-                            }
+                            // addField normalizes representable values to std::int64_t
+                            // and keeps larger nonnegative values as std::uint64_t.
+                            point.addField(column, value.get<std::uint64_t>());
                             break;
-                        }
                         case nlohmann::json::value_t::number_integer:
-                            point.addField(column, value.get<long long int>());
+                            point.addField(column, value.get<std::int64_t>());
                             break;
                         case nlohmann::json::value_t::number_float:
                             point.addField(column, value.get<double>());

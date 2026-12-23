@@ -34,6 +34,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <string>
@@ -204,7 +205,7 @@ namespace influxdb::test
             CHECK(point.getName() == name);
             REQUIRE(fields.size() == 1);
             CHECK(fields[0].first == "value");
-            checkField(point, "value", 20LL);
+            checkField(point, "value", std::int64_t{20});
             CHECK(point.getTags().empty());
         }
 
@@ -248,14 +249,25 @@ namespace influxdb::test
                 const auto& fields = response[i].getFields();
                 REQUIRE(fields.size() == 1);
                 CHECK(fields[0].first == "n");
-                checkField(response[i], "n", static_cast<long long>(i));
+                checkField(response[i], "n", static_cast<std::int64_t>(i));
             }
+        }
+
+        SECTION("Query normalizes small unsigned field values")
+        {
+            const auto name = measurement("unsigned_small");
+            constexpr std::uint32_t value{4'294'967'295};
+            db->write(Point{name}.addField("value", value));
+
+            const auto response = db->query(std::format(R"(select * from "{}")", name));
+            REQUIRE(response.size() == 1);
+            checkField(response[0], "value", static_cast<std::int64_t>(value));
         }
 
         SECTION("Query preserves large integer field values")
         {
             const auto name = measurement("big_int");
-            constexpr auto largeInteger{9007199254740993LL};
+            constexpr std::int64_t largeInteger{9007199254740993};
             db->write(Point{name}.addField("big", largeInteger));
 
             const auto response = db->query(std::format(R"(select * from "{}")", name));
