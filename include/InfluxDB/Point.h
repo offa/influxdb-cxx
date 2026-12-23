@@ -104,9 +104,7 @@ namespace influxdb
             requires detail::supported_field_integer<T>
         Point&& addField(std::string_view name, T value)
         {
-            using Integer = std::remove_cvref_t<T>;
-
-            if constexpr (std::signed_integral<Integer>)
+            if constexpr (std::signed_integral<std::remove_cvref_t<T>>)
             {
                 return addField(name, FieldValue{static_cast<std::int64_t>(value)});
             }
