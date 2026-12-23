@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -44,6 +45,42 @@ namespace influxdb::test
             REQUIRE(std::holds_alternative<T>(fields[index].second));
             CHECK(std::get<T>(fields[index].second) == expected);
         }
+
+        template <class T>
+        concept CanAddField = requires(Point& point, T value) {
+            point.addField("field", value);
+        };
+
+        static_assert(CanAddField<int>);
+        static_assert(CanAddField<short>);
+        static_assert(CanAddField<long>);
+        static_assert(CanAddField<long long>);
+        static_assert(CanAddField<std::int8_t>);
+        static_assert(CanAddField<std::int16_t>);
+        static_assert(CanAddField<std::int32_t>);
+        static_assert(CanAddField<std::int64_t>);
+        static_assert(CanAddField<signed char>);
+        static_assert(CanAddField<unsigned int>);
+        static_assert(CanAddField<unsigned short>);
+        static_assert(CanAddField<unsigned long>);
+        static_assert(CanAddField<unsigned long long>);
+        static_assert(CanAddField<std::uint8_t>);
+        static_assert(CanAddField<std::uint16_t>);
+        static_assert(CanAddField<std::uint32_t>);
+        static_assert(CanAddField<std::uint64_t>);
+        static_assert(CanAddField<unsigned char>);
+        static_assert(CanAddField<std::size_t>);
+        static_assert(CanAddField<bool>);
+        static_assert(CanAddField<double>);
+        static_assert(CanAddField<float>);
+        static_assert(CanAddField<std::string>);
+        static_assert(CanAddField<const char*>);
+        static_assert(CanAddField<Point::FieldValue>);
+        static_assert(!CanAddField<char>);
+        static_assert(!CanAddField<wchar_t>);
+        static_assert(!CanAddField<char8_t>);
+        static_assert(!CanAddField<char16_t>);
+        static_assert(!CanAddField<char32_t>);
     }
 
     TEST_CASE("Point with measurement and no fields or tags", "[PointTest]")
@@ -80,16 +117,16 @@ namespace influxdb::test
 
         const auto& fields = point.getFields();
         REQUIRE(fields.size() == 8);
-        checkExactField(fields, 0, "int_field", 3);
-        checkExactField(fields, 1, "longlong_field", 1234LL);
+        checkExactField(fields, 0, "int_field", std::int64_t{3});
+        checkExactField(fields, 1, "longlong_field", std::int64_t{1234});
         checkExactField(fields, 2, "string_field", std::string{"string value"});
         REQUIRE(fields[3].first == "double_field");
         REQUIRE(std::holds_alternative<double>(fields[3].second));
         CHECK_THAT(std::get<double>(fields[3].second), Catch::Matchers::WithinULP(double{3.859}, 0));
         checkExactField(fields, 4, "bool_true_field", true);
         checkExactField(fields, 5, "bool_false_field", false);
-        checkExactField(fields, 6, "uint_field", std::numeric_limits<unsigned int>::max());
-        checkExactField(fields, 7, "ulonglong_field", std::numeric_limits<unsigned long long int>::max());
+        checkExactField(fields, 6, "uint_field", std::int64_t{std::numeric_limits<unsigned int>::max()});
+        checkExactField(fields, 7, "ulonglong_field", std::numeric_limits<std::uint64_t>::max());
     }
 
     TEST_CASE("Measurement of signed int type", "[PointTest]")
@@ -101,12 +138,12 @@ namespace influxdb::test
 
         const auto& fields = point.getFields();
         REQUIRE(fields.size() == 3);
-        checkExactField(fields, 0, "int_f", -123);
-        checkExactField(fields, 1, "int0_f", 0);
-        checkExactField(fields, 2, "longlongint_f", -1234567890LL);
+        checkExactField(fields, 0, "int_f", std::int64_t{-123});
+        checkExactField(fields, 1, "int0_f", std::int64_t{0});
+        checkExactField(fields, 2, "longlongint_f", std::int64_t{-1234567890});
     }
 
-    TEST_CASE("Measurement of unsigned int type", "[PointTest]")
+    TEST_CASE("Measurement of unsigned int type normalizes representable values to signed", "[PointTest]")
     {
         const auto point = Point{"test"}
                                .addField("uint_f", static_cast<unsigned int>(321))
@@ -114,8 +151,89 @@ namespace influxdb::test
 
         const auto& fields = point.getFields();
         REQUIRE(fields.size() == 2);
-        checkExactField(fields, 0, "uint_f", static_cast<unsigned int>(321));
-        checkExactField(fields, 1, "ulonglongint_f", static_cast<unsigned long long int>(1234567890LL));
+        checkExactField(fields, 0, "uint_f", std::int64_t{321});
+        checkExactField(fields, 1, "ulonglongint_f", std::int64_t{1234567890});
+    }
+
+    TEST_CASE("Measurement normalizes representable integer inputs to signed canonical alternative", "[PointTest]")
+    {
+        const auto point = Point{"test"}
+                               .addField("int", 1)
+                               .addField("long", static_cast<long>(2))
+                               .addField("long_long", static_cast<long long>(3))
+                               .addField("int8", std::int8_t{-4})
+                               .addField("int16", std::int16_t{-5})
+                               .addField("int32", std::int32_t{-6})
+                               .addField("int64", std::int64_t{-7})
+                               .addField("signed_char", static_cast<signed char>(-8))
+                               .addField("unsigned_int", static_cast<unsigned int>(9))
+                               .addField("unsigned_long", static_cast<unsigned long>(10))
+                               .addField("unsigned_long_long", static_cast<unsigned long long>(11))
+                               .addField("uint8", std::uint8_t{12})
+                               .addField("uint16", std::uint16_t{13})
+                               .addField("uint32", std::uint32_t{14})
+                               .addField("uint64", std::uint64_t{15})
+                               .addField("unsigned_char", static_cast<unsigned char>(16))
+                               .addField("size", std::size_t{17});
+
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 17);
+        checkExactField(fields, 0, "int", std::int64_t{1});
+        checkExactField(fields, 1, "long", std::int64_t{2});
+        checkExactField(fields, 2, "long_long", std::int64_t{3});
+        checkExactField(fields, 3, "int8", std::int64_t{-4});
+        checkExactField(fields, 4, "int16", std::int64_t{-5});
+        checkExactField(fields, 5, "int32", std::int64_t{-6});
+        checkExactField(fields, 6, "int64", std::int64_t{-7});
+        checkExactField(fields, 7, "signed_char", std::int64_t{-8});
+        checkExactField(fields, 8, "unsigned_int", std::int64_t{9});
+        checkExactField(fields, 9, "unsigned_long", std::int64_t{10});
+        checkExactField(fields, 10, "unsigned_long_long", std::int64_t{11});
+        checkExactField(fields, 11, "uint8", std::int64_t{12});
+        checkExactField(fields, 12, "uint16", std::int64_t{13});
+        checkExactField(fields, 13, "uint32", std::int64_t{14});
+        checkExactField(fields, 14, "uint64", std::int64_t{15});
+        checkExactField(fields, 15, "unsigned_char", std::int64_t{16});
+        checkExactField(fields, 16, "size", std::int64_t{17});
+    }
+
+    TEST_CASE("Measurement stores integer boundary values", "[PointTest]")
+    {
+        constexpr auto signedMaxAsUnsigned{static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())};
+        constexpr auto aboveSignedMax{signedMaxAsUnsigned + std::uint64_t{1}};
+        const auto point = Point{"test"}
+                               .addField("int64_min", std::numeric_limits<std::int64_t>::min())
+                               .addField("int64_max", std::numeric_limits<std::int64_t>::max())
+                               .addField("uint64_signed_max", signedMaxAsUnsigned)
+                               .addField("uint64_max", std::numeric_limits<std::uint64_t>::max())
+                               .addField("above_signed_max", aboveSignedMax);
+
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 5);
+        checkExactField(fields, 0, "int64_min", std::numeric_limits<std::int64_t>::min());
+        checkExactField(fields, 1, "int64_max", std::numeric_limits<std::int64_t>::max());
+        checkExactField(fields, 2, "uint64_signed_max", std::numeric_limits<std::int64_t>::max());
+        checkExactField(fields, 3, "uint64_max", std::numeric_limits<std::uint64_t>::max());
+        checkExactField(fields, 4, "above_signed_max", aboveSignedMax);
+    }
+
+    TEST_CASE("FieldValue supports explicit canonical integer construction", "[PointTest]")
+    {
+        const auto point = Point{"test"}
+                               .addField("signed", Point::FieldValue{std::int64_t{-9}})
+                               .addField("unsigned", Point::FieldValue{std::uint64_t{10}});
+
+        const auto& fields = point.getFields();
+        REQUIRE(fields.size() == 2);
+        checkExactField(fields, 0, "signed", std::int64_t{-9});
+        checkExactField(fields, 1, "unsigned", std::uint64_t{10});
+    }
+
+    TEST_CASE("Default FieldValue is a signed zero", "[PointTest]")
+    {
+        const Point::FieldValue value{};
+        REQUIRE(std::holds_alternative<std::int64_t>(value));
+        CHECK(std::get<std::int64_t>(value) == 0);
     }
 
     TEST_CASE("Measurement of double type", "[PointTest]")
@@ -161,6 +279,7 @@ namespace influxdb::test
     TEST_CASE("Field with empty name is rejected", "[PointTest]")
     {
         CHECK_THROWS_AS(Point{"test"}.addField("", "not added"), InfluxDBException);
+        CHECK_THROWS_AS(Point{"test"}.addField("", 1), InfluxDBException);
     }
 
     TEST_CASE("Field with empty value is added", "[PointTest]")

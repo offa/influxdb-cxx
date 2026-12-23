@@ -103,7 +103,7 @@ namespace influxdb::test
         {
             Point point{measurement};
             point.addTag("seq", std::to_string(spec.sequence));
-            point.addField("value", static_cast<long long int>(spec.sequence));
+            point.addField("value", static_cast<std::int64_t>(spec.sequence));
             if (spec.payloadSize > 0)
             {
                 point.addField("payload", std::string(spec.payloadSize, static_cast<char>('a' + (spec.sequence % 26))));
@@ -327,7 +327,7 @@ namespace influxdb::test
                 CHECK(row.getName() == measurement);
                 CHECK(row.getTags().size() == 1);
                 CHECK(row.getFields().size() == expectedFieldCount);
-                CHECK(requireField<long long int>(row, "value") == static_cast<long long int>(spec.sequence));
+                CHECK(requireField<std::int64_t>(row, "value") == static_cast<std::int64_t>(spec.sequence));
                 if (spec.payloadSize > 0)
                 {
                     const std::string payload(spec.payloadSize, static_cast<char>('a' + (spec.sequence % 26)));
